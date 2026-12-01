@@ -9,6 +9,8 @@ public class MagicCircleManager : MonoBehaviour
     public Sprite defaultDiceIcon;
     public Color defaultDiceColor = new Color(0.533276404f, 0.346704056f, 0.527115126f, 1f);
     public Sprite[] defaultFaceSprites = new Sprite[6];
+    [Tooltip("普通骰子的 2D 六面与翻滚动画。未配置时由 DiceThrower 的默认配置兜底。")]
+    public Dice2DVisualProfileSO defaultDiceVisualProfile;
     public List<MagicCircleSlot> magicSlots = new List<MagicCircleSlot>();
 
     public List<PlayerDice> allOwnedDice = new List<PlayerDice>();

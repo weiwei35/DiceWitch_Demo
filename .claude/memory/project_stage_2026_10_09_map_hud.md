@@ -1,0 +1,10 @@
+# Live map player info — 2026-10-09
+
+- User requested replacing fake values in `Canvas_Map/MapUIPanel/PlayerInfo` with live player data while preserving the authored layout.
+- `PlayerManager` retains all existing battle HUD references and now has four explicit map TMP references: `mapLevelText`, `mapHpText`, `mapMaxHpText`, `mapArmorText`. Existing UpdateUI refreshes both displays from currentLevel, currentHp, maxHp and currentArmor. Map HP preserves its separate current, slash and maximum labels.
+- Initial UpdateUI moved from Start into Awake immediately after `currentHp = maxHp`. PlayerManager lives under the battle UI, which the start/map flow may disable before Start runs; Awake ensures the first map already has real values.
+- Added existing `ResourceUI` to the map `PlayerInfo/coin` object with its `amountText` explicitly assigned. Coin displays ResourceManager.manaDust and uses its existing OnResourceChanged subscription. Hidden-map resource changes remain reflected on return. No polling, currency duplication or state-flow edits.
+- Scene fake preview values 62, 34/40, 12, 20 were replaced with real starting defaults: level 1, HP 50/50, armor 0, currency 0. Font, placement and decoration remain untouched.
+- Runtime verification passed 27 checks: initial map while battle PlayerManager object is inactive, damage, healing, armor gain/absorption/reset, XP progress/level threshold, currency gain/spend/failed spend, hidden-map changes and return, battle HUD parity, and preservation of the 3-default-dice start. Temporary runtime data was not saved.
+- Compilation has no errors or warnings. Final editor state: not playing, scene clean, authored initial stats restored. `Temp/MapHUDAfter.unity` equals saved SampleScene byte-for-byte. Previous uncommitted changes preserved. Baselines: `/tmp/dice-map-hud-20261009/` and `Temp/MapHUDBefore.unity`.
+- Ordinary starting dice change was completed just before this task: testAllSpellDice=false. See the all-dice-visuals memory for where default dice are defined.

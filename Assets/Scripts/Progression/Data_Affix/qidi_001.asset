@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9c588154bc854e618fcb226b04940d8, type: 3}
+  m_Name: qidi_001
+  m_EditorClassIdentifier: 
+  id: qidi_001
+  affixName: "\u65E0\u540D\u5C11\u5E74\u8096\u50CF\uFF08\u4E00\uFF09"
+  tier: 1
+  icon: {fileID: 21300000, guid: 7f83f6698ca6b40ad841611433ad6fcb, type: 3}
+  description: "\u7ED3\u7B97\u6548\u679C +1\uFF08\u540C\u65F6\u5F71\u54CD\u4F24\u5BB3\u4E0E\u62A4\u7532\uFF0C\u4E0D\u6539\u53D8\u9AB0\u5B50\u7269\u7406\u70B9\u6570\uFF09"
+  lore: "\u201C\u7070\u5E3D\u5B50\u201D\u738B\u5C14\u5FB7\u7684\u665A\u5E74\u5F00\u59CB\u6C89\u8FF7\u4E8E\u7ED8\u753B\uFF0C\u76F8\u8F83\u4E8E\u4ED6\u4F20\u5947\u7684\u70BC\u91D1\u6CD5\u672F\uFF0C\u4ED6\u7684\u7ED8\u753B\u6280\u5DE7\u5B9E\u5728\u4EE4\u4EBA\u96BE\u4EE5\u606D\u7EF4\u3002\u4F46\u70BC\u91D1\u5B66\u6D3E\u5927\u5E08\u7684\u79F0\u53F7\u8BA9\u4ED6\u7684\u753B\u4F5C\u9887\u5177\u6536\u85CF\u4EF7\u503C\uFF0C\u5176\u4E2D\u4E00\u5E45\u65E0\u540D\u5C11\u5E74\u7684\u8096\u50CF\u6700\u4E3A\u51FA\u540D\uFF0C\u753B\u4E2D\u4E00\u4E2A\u8863\u7740\u8934\u891B\u7684\u5C11\u5E74\u5728\u8352\u91CE\u4E0A\u5954\u8DD1\u3002"
+  schoolBackground: "\u70BC\u91D1\u5B66\u6D3E"
+  effectType: 0
+  bonus: 1
+  allowedSpellTypes: 

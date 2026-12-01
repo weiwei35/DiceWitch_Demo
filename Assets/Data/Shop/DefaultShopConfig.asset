@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48d118adcc05466c9408c2cbd7332a44, type: 3}
+  m_Name: DefaultShopConfig
+  m_EditorClassIdentifier: 
+  spicePool:
+  - id: spice_fire
+    displayName: 火焰精华
+    description: 冥想用香料，购买后进入材料背包。
+    icon: {fileID: 0}
+    price: 15
+    weight: 1
+    kind: 0
+    material: {fileID: 11400000, guid: a72f4b101465e4b1caf3198ed124f832, type: 2}
+    materialCount: 1
+    healAmount: 0
+    mapItem: {fileID: 0}
+    mapItemCount: 1
+  - id: spice_blank
+    displayName: 空白
+    description: 冥想用香料，购买后进入材料背包。
+    icon: {fileID: 0}
+    price: 15
+    weight: 1
+    kind: 0
+    material: {fileID: 11400000, guid: 56256e7ead6ca4ab4ad1d74d306285a1, type: 2}
+    materialCount: 1
+    healAmount: 0
+    mapItem: {fileID: 0}
+    mapItemCount: 1
+  healPool:
+  - id: heal_20
+    displayName: 恢复生命
+    description: 恢复 20 点生命；满血时仍可购买并扣除秘点。
+    icon: {fileID: 0}
+    price: 25
+    weight: 1
+    kind: 1
+    material: {fileID: 0}
+    materialCount: 1
+    healAmount: 20
+    mapItem: {fileID: 0}
+    mapItemCount: 1
+  mapItemPool:
+  - id: map_dice_test
+    displayName: 地图骰道具（测试）
+    description: 购买后进入背包；地图上的使用效果后续添加。
+    icon: {fileID: 0}
+    price: 25
+    weight: 1
+    kind: 2
+    material: {fileID: 0}
+    materialCount: 1
+    healAmount: 0
+    mapItem: {fileID: 11400000, guid: d9715e18e4ac4c309ec8142c15915d6f, type: 2}
+    mapItemCount: 1
+  lotteryCost: 20
+  lotteryLimitPerRun: 4
+  continueChances: 0000003f6666e63e9a99993e9a99193e
+  stages:
+  - manaDust: 20
+    healAmount: 0
+    randomMaterialCount: 0
+    fixedMaterial: {fileID: 0}
+    fixedMaterialCount: 0
+  - manaDust: 35
+    healAmount: 0
+    randomMaterialCount: 0
+    fixedMaterial: {fileID: 0}
+    fixedMaterialCount: 0
+  - manaDust: 50
+    healAmount: 0
+    randomMaterialCount: 1
+    fixedMaterial: {fileID: 0}
+    fixedMaterialCount: 0
+  - manaDust: 100
+    healAmount: 20
+    randomMaterialCount: 0
+    fixedMaterial: {fileID: 11400000, guid: a72f4b101465e4b1caf3198ed124f832, type: 2}
+    fixedMaterialCount: 1
+  - manaDust: 150
+    healAmount: 30
+    randomMaterialCount: 3
+    fixedMaterial: {fileID: 0}
+    fixedMaterialCount: 0
+  schoolResetPrice: 70
+  affixResetPrice: 30

@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 847d6114db7749589fbb7036dc49d4d3, type: 3}
+  m_Name: ShopArtCatalog
+  m_EditorClassIdentifier: 
+  Background: {fileID: 21300000, guid: 89eafc24560374ed2a6ac312259847ed, type: 3}
+  Cart: {fileID: 21300000, guid: d82fb8615fe95444bbaf3680dbd883f7, type: 3}
+  Foreground: {fileID: 21300000, guid: 075f08f541ad8437e9c0f91d80a8cb8e, type: 3}
+  Merchant: {fileID: 21300000, guid: c2f888aecdedd497fb5d5fbf3829c4d8, type: 3}
+  Close: {fileID: 21300000, guid: 34fd9ad51cd244535a24f00c9fe02b61, type: 3}
+  ManaDust: {fileID: 21300000, guid: 29676696623a34172a52f78e1770d4de, type: 3}
+  Health: {fileID: 21300000, guid: ac3ea01973a484d8ba0ecc4d5f6e873f, type: 3}
+  BackpackBar: {fileID: 21300000, guid: 01656868276344e5499e4f8005562c7f, type: 3}
+  BackpackSlot: {fileID: 21300000, guid: 693e888bb4b934755b5d9322bc3e8bd7, type: 3}
+  ArrowRight: {fileID: 21300000, guid: 4a5c059d1161149d485ee102242e4181, type: 3}
+  ArrowLeftDisabled: {fileID: 21300000, guid: 83192a97984154baf8b4836d5a8842a9, type: 3}
+  DefaultDicePreview: {fileID: 21300000, guid: 15c34f1b4a15641f88c92a8dc9144442, type: 3}
+  Font: {fileID: 11400000, guid: 38b3c3d7556fe7647a6e0835e6f1645e, type: 2}
+  Goods:
+    LargeFrame: {fileID: 21300000, guid: 67974d3849f474afb88c44ef35593601, type: 3}
+    Card: {fileID: 21300000, guid: 9ffc7dda1caa841bab18688e530ebec7, type: 3}
+    SoldCard: {fileID: 21300000, guid: 7fa060c226e7b46ff81f6706d8ad386a, type: 3}
+    ServicePanel: {fileID: 21300000, guid: 6119da9101a4a4fbcb21e59384298d98, type: 3}
+  Lottery:
+    Machine: {fileID: 21300000, guid: 4fa143db1ba384569af1bfe43d651a9e, type: 3}
+    LeverIdle: {fileID: 21300000, guid: 5392657063d984cf39b3601a6e6eea3d, type: 3}
+    LeverActive: {fileID: 21300000, guid: 149d6e60b7c144482ae8adc6698b4a68, type: 3}
+    StartButton: {fileID: 21300000, guid: 1717df7df835d4ca0865254063689be9, type: 3}
+    CashOutButton: {fileID: 21300000, guid: d0a6b5673db2b4c4faa1688cf4ee7b1c, type: 3}
+    PushButton: {fileID: 21300000, guid: 59cc81f499a1a4838b48d1894a3a681f, type: 3}
+    RewardStrip: {fileID: 21300000, guid: 32ceed1bc9ee949e38c3b9a0e35c02ea, type: 3}
+    PipAvailable: {fileID: 21300000, guid: d2bbf63f60b5646ed89b854065185434, type: 3}
+    PipUnavailable: {fileID: 21300000, guid: d40b371c13e334ac8af89d0dd019e655, type: 3}
+  DiceSelection:
+    CenterCircle: {fileID: 21300000, guid: 93d8dabaa5bfb49138880dba930f6025, type: 3}
+    AffixBar: {fileID: 21300000, guid: 0e829a11a29154d62a595c368b1a519e, type: 3}
+    OwnedSlot: {fileID: 21300000, guid: cd2610c29bde34934b6668772021a109, type: 3}
+    EmptySlot: {fileID: 21300000, guid: 03d3dc0c7e5f342689892f80175e1603, type: 3}
+    SelectionGlow: {fileID: 21300000, guid: 40686085d0b0f4889b463e2ebef281fd, type: 3}
+    ResetSchoolArrow: {fileID: 21300000, guid: e254d57fcec7a488aa383f1a4092ff88, type: 3}
+    ResetAffixArrow: {fileID: 21300000, guid: 61292c78684cf4559a38235cd8880ddc, type: 3}
+    DiceNamePlate: {fileID: 21300000, guid: 64d195c5e386c4cff9e54093f7409d67, type: 3}
+  ResetSchool:
+    BackButton: {fileID: 21300000, guid: b8b610ec1407c433e8013226a65a4e48, type: 3}
+    Slot: {fileID: 21300000, guid: 164db3e62a141404a84bf1697323ebdb, type: 3}
+    SelectionGlow: {fileID: 21300000, guid: a32504ecd7ccf4b1d86dcfe5d50f4d66, type: 3}
+    Divider: {fileID: 21300000, guid: 4f471c818c94d4c29b27f86dc3e85dc6, type: 3}
+  ResetAffix:
+    BackButton: {fileID: 21300000, guid: c591bccfe52684069892320451e283e5, type: 3}
+    CenterCircle: {fileID: 21300000, guid: 78770b0e786dd4275b253d477732dad6, type: 3}
+    Divider: {fileID: 21300000, guid: e249a54acd52247caa4c470a1a04fc1e, type: 3}
+    ConfirmButton: {fileID: 21300000, guid: 2c767818b542e487796fb0de15412df5, type: 3}
+    ConfirmDisabledButton: {fileID: 21300000, guid: 3ee32f9d1f66b456e9eaa012e1f2de57, type: 3}
+    SelectionGlow: {fileID: 21300000, guid: 6be3799c92ff744f1bbf9dce40127eef, type: 3}
+    SelectionArrow: {fileID: 21300000, guid: 29b0b5c2924aa4b8d96eeea41aa9520b, type: 3}

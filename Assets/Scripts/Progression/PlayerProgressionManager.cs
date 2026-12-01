@@ -14,6 +14,8 @@ public class PlayerProgressionManager : MonoBehaviour
     public Sprite defaultDiceIcon;
     public Color defaultDiceColor = new Color(0.533276404f, 0.346704056f, 0.527115126f, 1f);
     public Sprite[] defaultFaceSprites = new Sprite[6];
+    [Tooltip("普通骰子的 2D 六物理面与翻滚动画。")]
+    public Dice2DVisualProfileSO defaultDiceVisualProfile;
 
     [Header("Library Reference (forwarded to MagicCircleManager)")]
     public List<DiceAbilitySO> allAbilitiesLibrary = new List<DiceAbilitySO>();
@@ -39,6 +41,7 @@ public class PlayerProgressionManager : MonoBehaviour
             mcm.defaultDiceIcon = defaultDiceIcon;
             mcm.defaultDiceColor = defaultDiceColor;
             mcm.defaultFaceSprites = defaultFaceSprites;
+            mcm.defaultDiceVisualProfile = defaultDiceVisualProfile;
             mcm.allAbilitiesLibrary = allAbilitiesLibrary;
 
             if (testAllSpellDice)

@@ -11,11 +11,20 @@ public class BattleManager : MonoBehaviour
 
     [Header("References")]
     public DiceThrower diceThrower;
-    public DiceViewMonitor battleDiceViewMonitor;
+    [Tooltip("战斗骰子的纯 2D UI 容器。")]
+    public RectTransform battleDiceContainer;
     public Button endTurnButton;
 
     [Header("Battle Intro")]
     public Animator battleIntroAnimator;
+
+    [Header("Player Round Roll")]
+    [Tooltip("PlayerHand_Left 上负责播放摇骰动画的 Animator。")]
+    public Animator playerHandRollAnimator;
+    [Tooltip("PlayerHand_Left 下的骰子起飞锚点。")]
+    public RectTransform diceLaunchAnchor;
+    [Tooltip("Animator Controller 中的单次摇骰状态名。")]
+    public string playerHandRollStateName = "battle_handRoll";
     
     [Header("Odd Enemy Formation")]
     public Transform enemyLayoutCenter;
@@ -59,7 +68,6 @@ public class BattleManager : MonoBehaviour
     private TargetingArrow _guideTargetingArrow;
     private Coroutine _battleStartCoroutine;
     private bool _isDiceSpellResponding;
-    private bool _diceCameraFitted; // 每场战斗只适配一次骰子相机（固定机位）
     private readonly List<MouseParallaxUI> _pausedIntroParallax = new List<MouseParallaxUI>();
     private static readonly System.Random EnemyPlacementRandom = new System.Random();
 
@@ -205,7 +213,6 @@ public class BattleManager : MonoBehaviour
     public void StartBattle(WaveDataSO waveData)
     {
         _isBattleActive = true;
-        _diceCameraFitted = false; // 每场新战斗重新允许适配一次骰子相机
 
         // 直到入场动画真正结束才消费下一场战斗 Buff，避免中途退出时丢失。
         currentBattleDamageBonus = PlayerManager.Instance.nextBattleDamageBonus;
@@ -233,23 +240,8 @@ public class BattleManager : MonoBehaviour
         {
             GhostDiceUIManager.Instance.ClearAllGhosts();
         }
-        if (_currentRoomData != null && _currentRoomData.rewardAbilityDraft)
-        {
-            Debug.Log("<color=yellow>触发房间通关奖励：骰子附魔抽卡三选一！</color>");
-            // 呼叫 GameFlowController 弹出抽卡，传入回调：抽完后回大地图
-            // GameFlowController.Instance.StartDraftProcess(ReturnToMapState);
-            OnBattleVictoryEvent?.Invoke();
-        }
-        else
-        {
-            Debug.Log("该房间没有附魔奖励，直接返回大地图。");
-            ReturnToMapState();
-        }
-    }
-    private void ReturnToMapState()
-    {
         currentBattleDamageBonus = 0;
-        GameFlowController.Instance.ChangeState(new MapState());
+        OnBattleVictoryEvent?.Invoke();
     }
     // =========================================================
     // 战斗逻辑 (Battle Logic)
@@ -354,17 +346,14 @@ public class BattleManager : MonoBehaviour
     // 敌人死亡逻辑
     public void RemoveEnemy(EnemyTarget enemy)
     {
-        if (enemies.Contains(enemy))
-        {
-            // 1. 结算奖励
-            ResourceManager.Instance.AddManaDust(enemy.manaDustReward);
+        // Remove before notifying listeners so repeated/reentrant death callbacks
+        // cannot grant the same enemy's resources or experience twice.
+        if (enemy == null || !enemies.Remove(enemy)) return;
+        ResourceManager.Instance.AddManaDust(enemy.manaDustReward);
+        PlayerManager.Instance.AddExperience(enemy.experienceReward);
+        OnEnemyKilledEvent?.Invoke();
 
-            // 2. 移除列表
-            enemies.Remove(enemy);
-            OnEnemyKilledEvent?.Invoke();
-        }
-
-        // 3. 检查战斗是否结束
+        // The final kill's level rewards must exist before the room-completion gate.
         if (enemies.Count == 0)
         {
             EndBattleVictory();
@@ -376,7 +365,8 @@ public class BattleManager : MonoBehaviour
     {
         if (!_isBattleActive) return; 
         isPlayerTurn = true;
-        endTurnButton.interactable = true;
+        // 手部摇骰、骰子飞行和开场法术响应完成前保持输入锁定。
+        endTurnButton.interactable = false;
         diceUsedThisTurn = 0; // 【新增】每回合重置计数
 
         PlayerManager.Instance.ResetArmor();
@@ -392,7 +382,8 @@ public class BattleManager : MonoBehaviour
         // 敌人预告意图
         foreach (var enemy in enemies)
         {
-            if(enemy != null) enemy.PlanNextMove();
+            if (enemy != null && enemy.currentHp > 0)
+                enemy.PlanNextMove();
         }
 
         // 从养成系统获取骰子数据
@@ -405,16 +396,11 @@ public class BattleManager : MonoBehaviour
             PlayerManager.Instance.nextBattleFixedDiceValue = 0;
             Debug.Log($"<color=cyan>【节点Buff生效】本次战斗第 {fixedDiceIndex + 1} 颗骰子将被拨动为 {fixedValue}</color>");
         }
-        diceThrower.SpawnAndThrow(newDeck);
-
-        // 骰子相机固定机位：每场战斗只在首次生成骰子时按初始数量适配一次
-        if (!_diceCameraFitted && battleDiceViewMonitor != null)
-        {
-            battleDiceViewMonitor.FitCameraToWorldBounds(
-                diceThrower.GetLayoutCenterWorld(),
-                diceThrower.GetLayoutBoundsSize(newDeck.Count));
-            _diceCameraFitted = true;
-        }
+        diceThrower.SpawnAndThrow(
+            newDeck,
+            playerHandRollAnimator,
+            playerHandRollStateName,
+            diceLaunchAnchor);
 
         Debug.Log("--- 玩家回合开始 ---");
     }
@@ -452,7 +438,8 @@ public class BattleManager : MonoBehaviour
         // 1. 结算状态 (如燃烧)
         for (int i = enemies.Count - 1; i >= 0; i--)
         {
-            if (enemies[i] != null) enemies[i].OnTurnStart();
+            if (enemies[i] != null && enemies[i].currentHp > 0)
+                enemies[i].OnTurnStart();
         }
 
         // 再次检查战斗锁 (防止在暂停期间战斗已经通过燃烧结束了)
@@ -470,7 +457,7 @@ public class BattleManager : MonoBehaviour
             if (!_isBattleActive) yield break;
             if (PlayerManager.Instance.currentHp <= 0) break;
 
-            if (enemy != null && enemy.gameObject.activeInHierarchy) 
+            if (enemy != null && enemy.currentHp > 0 && enemy.gameObject.activeInHierarchy)
             {
                 yield return StartCoroutine(enemy.ExecuteAction());
                 yield return new WaitForSeconds(0.5f);
@@ -567,7 +554,6 @@ public class BattleManager : MonoBehaviour
         WeakGuideService service = WeakGuideService.Instance;
         if (service == null
             || diceThrower == null
-            || battleDiceViewMonitor == null
             || Time.unscaledTime < _guideRefreshBlockedUntil)
             return;
 
@@ -611,7 +597,7 @@ public class BattleManager : MonoBehaviour
         _guidedDice = nextDice;
         _activeBattleGuideId = nextGuideId;
         _activeGuideTargetTeam = nextTargetTeam;
-        _projectedDiceGuide.Bind(battleDiceViewMonitor, nextDice);
+        _projectedDiceGuide.Bind(nextDice);
         _projectedDiceGuide.Show(this, nextGuideId);
     }
 
@@ -658,8 +644,10 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
-        Vector3 arrowStart = _projectedDiceGuide.GetArrowStartWorldPosition()
-            + new Vector3(0f, 0f, -2f);
+        DiceDragger guidedDragger = _guidedDice != null ? _guidedDice.GetComponent<DiceDragger>() : null;
+        Vector3 arrowStart = guidedDragger != null
+            ? guidedDragger.GetArrowStartWorldPosition(target)
+            : _projectedDiceGuide.GetArrowStartWorldPosition();
         guideArrow.Show(arrowStart, target.transform.position);
         _staticGuideArrowVisible = true;
     }
@@ -765,6 +753,10 @@ public class BattleManager : MonoBehaviour
         {
             // 1. 从队列拿出一个伤害包裹
             DamageInfo currentInfo = _damageQueue.Dequeue();
+
+            // 已进入死亡表现的怪物不会再次承受排队伤害或触发受击后效果。
+            if (currentInfo.Defender is EnemyTarget defeatedEnemy && defeatedEnemy.currentHp <= 0)
+                continue;
 
             // 2. 【攻击前钩子】触发攻击者身上的 Buff（如：力量、虚弱）
             if (currentInfo.Attacker != null)

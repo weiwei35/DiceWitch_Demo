@@ -1,9 +1,11 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using System.Collections.Generic;
 
 public class DiceInputManager : MonoBehaviour
 {
     public static DiceInputManager Instance;
-    public DiceViewMonitor diceViewMonitor;
+    [HideInInspector] public DiceViewMonitor diceViewMonitor; // 仅供旧 3D 备份路径使用
     public bool logDiceInputDebug = false;
     
     // 当前正在拖拽的骰子
@@ -29,10 +31,7 @@ public class DiceInputManager : MonoBehaviour
         {
             TooltipSystem.Instance?.Hide();
 
-            DiceViewMonitor monitor = GetDiceViewMonitor();
-            if (monitor == null) return;
-
-            PhysicsDice dice = monitor.GetDiceUnderScreenPoint(Input.mousePosition);
+            PhysicsDice dice = GetDiceUnderPointer(Input.mousePosition);
             DiceDragger dragger = dice != null ? dice.GetComponent<DiceDragger>() : null;
             if (dragger != null && dragger.enabled)
             {
@@ -86,10 +85,7 @@ public class DiceInputManager : MonoBehaviour
             return;
         }
 
-        DiceViewMonitor monitor = GetDiceViewMonitor();
-        if (monitor == null) return;
-
-        PhysicsDice dice = monitor.GetDiceUnderScreenPoint(Input.mousePosition);
+        PhysicsDice dice = GetDiceUnderPointer(Input.mousePosition);
         if (dice != null)
         {
             DiceHover hitHover = dice.GetComponent<DiceHover>();
@@ -116,28 +112,40 @@ public class DiceInputManager : MonoBehaviour
         }
     }
 
-    private DiceViewMonitor GetDiceViewMonitor()
+    private static PhysicsDice GetDiceUnderPointer(Vector2 screenPosition)
     {
-        if (diceViewMonitor != null) return diceViewMonitor;
-        if (DiceViewMonitor.Instance != null)
+        if (EventSystem.current == null) return null;
+
+        PointerEventData pointer = new PointerEventData(EventSystem.current) { position = screenPosition };
+        List<RaycastResult> results = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(pointer, results);
+
+        // 紧凑布局下相邻骰子的透明点击框允许轻微重叠。不要依赖 UI 绘制顺序，
+        // 而是选择离指针最近的骰子中心，避免抓到旁边一颗或元素小骰簇。
+        PhysicsDice nearestDice = null;
+        float nearestSqrDistance = float.PositiveInfinity;
+        HashSet<PhysicsDice> visited = new HashSet<PhysicsDice>();
+        foreach (RaycastResult result in results)
         {
-            diceViewMonitor = DiceViewMonitor.Instance;
-            return diceViewMonitor;
+            PhysicsDice dice = result.gameObject.GetComponentInParent<PhysicsDice>();
+            if (dice == null || dice.View2D == null || !visited.Add(dice))
+                continue;
+
+            RectTransform diceRect = dice.RectTransform;
+            if (diceRect == null) continue;
+
+            Canvas canvas = diceRect.GetComponentInParent<Canvas>();
+            Camera canvasCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera
+                : null;
+            Vector2 diceCenter = RectTransformUtility.WorldToScreenPoint(canvasCamera, diceRect.position);
+            float sqrDistance = (diceCenter - screenPosition).sqrMagnitude;
+            if (sqrDistance >= nearestSqrDistance) continue;
+
+            nearestSqrDistance = sqrDistance;
+            nearestDice = dice;
         }
 
-        DiceViewMonitor[] monitors = FindObjectsOfType<DiceViewMonitor>();
-        foreach (var monitor in monitors)
-        {
-            if (monitor != null && monitor.gameObject.name == "UI_DiceView")
-            {
-                diceViewMonitor = monitor;
-                return diceViewMonitor;
-            }
-        }
-
-        if (monitors.Length > 0)
-            diceViewMonitor = monitors[0];
-
-        return diceViewMonitor;
+        return nearestDice;
     }
 }

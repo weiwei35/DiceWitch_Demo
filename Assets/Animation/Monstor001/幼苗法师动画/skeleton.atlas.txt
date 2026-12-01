@@ -1,0 +1,48 @@
+
+skeleton.png
+size: 1971,825
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+1身体
+  rotate: false
+  xy: 1486, 76
+  size: 479, 383
+  orig: 479, 383
+  offset: 0, 0
+  index: -1
+2头部
+  rotate: false
+  xy: 1486, 461
+  size: 483, 362
+  orig: 483, 362
+  offset: 0, 0
+  index: -1
+3脚部
+  rotate: false
+  xy: 744, 2
+  size: 482, 153
+  orig: 482, 153
+  offset: 0, 0
+  index: -1
+4左手和法杖
+  rotate: false
+  xy: 744, 157
+  size: 740, 666
+  orig: 740, 666
+  offset: 0, 0
+  index: -1
+5左手藤曼
+  rotate: false
+  xy: 1228, 88
+  size: 96, 67
+  orig: 96, 67
+  offset: 0, 0
+  index: -1
+幼苗巫师
+  rotate: false
+  xy: 2, 48
+  size: 740, 775
+  orig: 740, 777
+  offset: 0, 1
+  index: -1

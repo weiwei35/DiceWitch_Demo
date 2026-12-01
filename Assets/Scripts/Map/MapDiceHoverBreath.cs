@@ -1,7 +1,6 @@
 using UnityEngine;
 
 [DisallowMultipleComponent]
-[RequireComponent(typeof(DiceViewMonitor))]
 public sealed class MapDiceHoverBreath : MonoBehaviour
 {
     public MapInteractionManager interactionManager;
@@ -11,28 +10,17 @@ public sealed class MapDiceHoverBreath : MonoBehaviour
     [Min(0.1f)] public float breathPeriod = 1.1f;
     [Min(0.01f)] public float responseDuration = 0.16f;
 
-    private DiceViewMonitor _monitor;
-    private RectTransform _rect;
+    private RectTransform _activeDiceRect;
     private Vector3 _baseScale;
     private float _hoverWeight;
     private float _phase;
-    private bool _initialized;
-
-    private void Awake()
-    {
-        Initialize();
-    }
-
-    private void OnEnable()
-    {
-        Initialize();
-    }
 
     private void Update()
     {
-        if (!_initialized) return;
+        ResolveActiveDice();
+        if (_activeDiceRect == null) return;
 
-        bool hovering = IsHoveringMapDice();
+        bool hovering = IsMapDiceAtScreenPoint(Input.mousePosition);
         float responseStep = Time.unscaledDeltaTime / Mathf.Max(0.01f, responseDuration);
         _hoverWeight = Mathf.MoveTowards(_hoverWeight, hovering ? 1f : 0f, responseStep);
 
@@ -40,54 +28,44 @@ public sealed class MapDiceHoverBreath : MonoBehaviour
             _phase += Time.unscaledDeltaTime * Mathf.PI * 2f / Mathf.Max(0.1f, breathPeriod);
 
         float wave = 0.5f - 0.5f * Mathf.Cos(_phase);
-        float scale = 1f + scaleAmount * wave * _hoverWeight;
-        _rect.localScale = _baseScale * scale;
+        _activeDiceRect.localScale = _baseScale * (1f + scaleAmount * wave * _hoverWeight);
 
         if (!hovering && _hoverWeight <= 0f)
             _phase = 0f;
     }
 
-    private void OnDisable()
+    public bool IsMapDiceAtScreenPoint(Vector2 screenPosition)
     {
+        return interactionManager != null
+            && interactionManager.IsMapDiceStageActive
+            && interactionManager.IsMapDiceAtScreenPoint(screenPosition);
+    }
+
+    private void ResolveActiveDice()
+    {
+        RectTransform current = interactionManager != null && interactionManager.MapDice != null
+            ? interactionManager.MapDice.RectTransform
+            : null;
+        if (current == _activeDiceRect) return;
+
         RestoreBaseScale();
+        _activeDiceRect = current;
+        _baseScale = current != null ? current.localScale : Vector3.one;
         _hoverWeight = 0f;
         _phase = 0f;
     }
 
-    private void Initialize()
+    private void OnDisable()
     {
-        if (_initialized) return;
-
-        _monitor = GetComponent<DiceViewMonitor>();
-        _rect = transform as RectTransform;
-        if (_rect == null) return;
-
-        _baseScale = _rect.localScale;
-        _initialized = true;
-    }
-
-    private bool IsHoveringMapDice()
-    {
-        return IsMapDiceAtScreenPoint(Input.mousePosition);
-    }
-
-    public bool IsMapDiceAtScreenPoint(Vector2 screenPosition)
-    {
-        if (interactionManager == null
-            || !interactionManager.IsMapDiceStageActive
-            || interactionManager.MapDice == null
-            || interactionManager.MapDice.isRolling
-            || _monitor == null)
-        {
-            return false;
-        }
-
-        return _monitor.GetDiceUnderScreenPoint(screenPosition) == interactionManager.MapDice;
+        RestoreBaseScale();
+        _activeDiceRect = null;
+        _hoverWeight = 0f;
+        _phase = 0f;
     }
 
     private void RestoreBaseScale()
     {
-        if (_rect != null)
-            _rect.localScale = _baseScale;
+        if (_activeDiceRect != null)
+            _activeDiceRect.localScale = _baseScale;
     }
 }

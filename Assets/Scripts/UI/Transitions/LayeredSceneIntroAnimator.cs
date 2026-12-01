@@ -40,6 +40,9 @@ public class LayeredSceneIntroAnimator : MonoBehaviour
     public bool playOnEnable = true;
     public bool resetBeforePlay = true;
     public bool restoreOnDisable = false;
+    public bool useUnscaledTime = false;
+    [Tooltip("可选的透明输入遮挡层；仅入场播放期间启用，完成或取消时关闭。")]
+    public GameObject inputBlocker;
 
     [Header("Timing")]
     public float startDelay = 0f;
@@ -88,7 +91,10 @@ public class LayeredSceneIntroAnimator : MonoBehaviour
         if (resetBeforePlay)
             ResetToHidden();
 
-        _sequence = DOTween.Sequence().SetTarget(this);
+        SetInputBlocked(true);
+        _sequence = DOTween.Sequence().SetTarget(this).SetUpdate(useUnscaledTime);
+        _sequence.OnComplete(() => SetInputBlocked(false));
+        _sequence.OnKill(() => SetInputBlocked(false));
         _sequence.AppendInterval(Mathf.Max(0f, startDelay));
 
         for (int i = 0; i < layers.Count; i++)
@@ -319,6 +325,12 @@ public class LayeredSceneIntroAnimator : MonoBehaviour
         return false;
     }
 
+    private void SetInputBlocked(bool blocked)
+    {
+        if (inputBlocker != null)
+            inputBlocker.SetActive(blocked);
+    }
+
     private void KillSequence()
     {
         if (_sequence != null)
@@ -328,6 +340,7 @@ public class LayeredSceneIntroAnimator : MonoBehaviour
         }
 
         DOTween.Kill(this);
+        SetInputBlocked(false);
     }
 
     private void KillTweensOnImages()

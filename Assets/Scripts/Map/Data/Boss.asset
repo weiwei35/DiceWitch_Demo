@@ -18,5 +18,5 @@ MonoBehaviour:
   description: 
   skipRemainingNodesOnClear: 1
   battleTier: 2
-  enemyWave: {fileID: 11400000, guid: 84b6c62d0c3d6984e8151759dbe3959e, type: 2}
+  enemyWave: {fileID: 11400000, guid: e30d5054d8e094f7db426695f8ab01cb, type: 2}
   rewardAbilityDraft: 0

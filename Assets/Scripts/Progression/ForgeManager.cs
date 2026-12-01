@@ -1,10 +1,9 @@
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 /// <summary>
 /// 冥想/锻造系统的业务管理器。
-/// 负责材料库存、冥想会话、启迪生成、词条刻印，以及根据材料组合抽取词条。
+/// 负责材料库存、三轮冥想会话、品质抽取、启迪记录与词条刻印。
 /// </summary>
 public class ForgeManager : MonoBehaviour
 {
@@ -13,14 +12,26 @@ public class ForgeManager : MonoBehaviour
     [Header("Affix Library")]
     public List<ForgeAffixSO> allAffixes = new List<ForgeAffixSO>();
 
+    [Header("Quality Weights")]
+    public ForgeQualityWeightsConfigSO qualityWeightsConfig;
+
     [Header("Resource Library")]
     public List<ForgeResourceSO> allResources = new List<ForgeResourceSO>();
     public List<ResourceInventoryEntry> initialInventory = new List<ResourceInventoryEntry>();
 
     private Dictionary<ForgeResourceSO, int> _inventory = new Dictionary<ForgeResourceSO, int>();
 
+    public IReadOnlyDictionary<ForgeResourceSO, int> Inventory => _inventory;
+
     public ForgeSession CurrentSession { get; private set; }
-    public bool CanForgeMore => CurrentSession != null && CurrentSession.CanForgeMore;
+    public bool CanForgeMore => CurrentSession != null && CanGenerateFor(CurrentSession.targetDice);
+
+    /// <summary>外部换学派/重置槽位时丢弃没有消耗材料的空会话，避免沿用旧候选池。</summary>
+    public void DiscardEmptySessionForDice(PlayerDice dice)
+    {
+        if (CurrentSession != null && CurrentSession.targetDice == dice && CurrentSession.ForgeCount == 0)
+            CurrentSession = null;
+    }
 
     /// <summary>
     /// 初始化单例和 Inspector 配置的初始材料库存。
@@ -96,276 +107,237 @@ public class ForgeManager : MonoBehaviour
     }
 
     // =========================================================
-    // 锻造流程入口
+    // 冥想会话
     // =========================================================
 
     /// <summary>
-    /// 为目标骰子开启一轮冥想会话，并定位第一个未刻印槽位。
+    /// 为目标骰子的第一空槽开启一轮。已有启迪的会话必须先刻印，不能被替换。
     /// </summary>
-    /// <param name="dice">本轮冥想的目标骰子。</param>
     public void StartForgeSession(PlayerDice dice)
     {
-        EnsureInspirationList(dice);
-
-        if (dice.forgeSlots == null || dice.forgeSlots.Count < 3)
+        if (dice == null) return;
+        if (CurrentSession != null && CurrentSession.targetDice == dice) return;
+        if (HasPendingInspirations())
         {
-            Debug.LogError("目标骰子的 forgeSlots 未正确初始化！");
+            Debug.LogWarning("请先刻印当前轮次的启迪，再切换骰子。");
             return;
         }
 
-        int tierIndex = -1;
-        for (int i = 0; i < 3; i++)
-        {
-            if (!dice.forgeSlots[i].isForged)
-            {
-                tierIndex = i;
-                break;
-            }
-        }
+        int roundIndex = GetNextRoundIndex(dice);
+        if (roundIndex < 0) return;
 
-        if (tierIndex == -1)
+        List<ForgeQualityPool> pools = BuildQualityPools(dice, roundIndex);
+        if (pools.Count == 0)
         {
-            Debug.Log("该骰子 3 个槽位均已锻造完毕，无法继续锻造。");
+            Debug.LogWarning("当前骰子没有可抽取的启迪，请检查词条池与品质权重配置。");
             return;
         }
 
-        CurrentSession = new ForgeSession
+        ForgeSession session = new ForgeSession
         {
             targetDice = dice,
-            currentTier = tierIndex
+            currentTier = roundIndex
         };
-
-        Debug.Log($"<color=cyan>开始锻造: {dice.diceName} — 第 {tierIndex + 1} 槽位 (T{tierIndex + 1})</color>");
+        session.qualityPools.AddRange(pools);
+        CurrentSession = session;
+        Debug.Log($"<color=cyan>开始冥想: {dice.diceName} — 第 {roundIndex + 1} 轮</color>");
     }
 
     /// <summary>
-    /// 使用三个材料完成一次冥想，生成一个启迪并记录在目标骰子上。
+    /// 判断目标骰子现在能否启迪。材料暂存状态由材料面板负责。
     /// </summary>
-    /// <param name="dice">本次冥想的目标骰子。</param>
-    /// <param name="resources">已经从背包扣除并放入槽位的三个材料。</param>
-    /// <param name="optionIndex">启迪在法术周围的显示位置索引。</param>
-    /// <returns>生成的持久启迪记录；失败时返回 null。</returns>
+    public bool CanGenerateFor(PlayerDice dice)
+    {
+        int roundIndex = GetNextRoundIndex(dice);
+        if (roundIndex < 0) return false;
+
+        if (CurrentSession != null && CurrentSession.targetDice == dice)
+            return CurrentSession.currentTier == roundIndex
+                && CurrentSession.CanForgeMore
+                && CurrentSession.qualityPools.Count > 0;
+
+        return !HasPendingInspirations() && BuildQualityPools(dice, roundIndex).Count > 0;
+    }
+
+    /// <summary>
+    /// 返回所有实际可抽结果与概率。当前轮次使用固定快照，未开始时使用对应轮次配置。
+    /// </summary>
+    public List<ForgeOutcome> GetPossibleOutcomes(PlayerDice dice)
+    {
+        int roundIndex = GetNextRoundIndex(dice);
+        if (roundIndex < 0) return new List<ForgeOutcome>();
+
+        List<ForgeQualityPool> pools = CurrentSession != null
+            && CurrentSession.targetDice == dice
+            && CurrentSession.currentTier == roundIndex
+                ? CurrentSession.qualityPools
+                : BuildQualityPools(dice, roundIndex);
+
+        double totalWeight = GetTotalWeight(pools);
+        List<ForgeOutcome> outcomes = new List<ForgeOutcome>();
+        if (totalWeight <= 0d) return outcomes;
+
+        foreach (ForgeQualityPool pool in pools)
+        {
+            float probability = (float)(pool.weight / totalWeight / pool.affixes.Count);
+            foreach (ForgeAffixSO affix in pool.affixes)
+                outcomes.Add(new ForgeOutcome { affix = affix, probability = probability });
+        }
+        return outcomes;
+    }
+
+    /// <summary>
+    /// 以恰好三份已暂存材料生成一个启迪；失败不锁定骰子，也不记录材料投入。
+    /// </summary>
     public ForgeInspiration MeditateWithResources(PlayerDice dice, List<ForgeResourceSO> resources, int optionIndex = -1)
     {
         if (dice == null || resources == null || resources.Count != 3)
         {
-            Debug.LogWarning("冥想需要选择目标骰子，并放满 3 个材料槽。");
+            Debug.LogWarning("启迪需要选择目标骰子，并放满 3 个材料槽。");
             return null;
         }
+        foreach (ForgeResourceSO resource in resources)
+            if (resource == null) return null;
 
-        foreach (var resource in resources)
-        {
-            if (resource == null)
-            {
-                Debug.LogWarning("冥想材料中存在空槽位。");
-                return null;
-            }
-        }
-
+        if (!CanGenerateFor(dice)) return null;
         if (CurrentSession == null || CurrentSession.targetDice != dice)
             StartForgeSession(dice);
 
-        if (CurrentSession == null || !CurrentSession.CanForgeMore)
-        {
-            Debug.Log("当前锻造会话已达启迪上限，或目标骰子不可锻造。");
-            return null;
-        }
+        ForgeSession session = CurrentSession;
+        if (session == null || session.targetDice != dice || !session.CanForgeMore) return null;
 
-        CurrentSession.investedResources.AddRange(resources);
-        CurrentSession.diceLocked = true;
+        ForgeAffixSO affix = GenerateAffix(session.qualityPools);
+        if (affix == null) return null;
 
-        int tier = CurrentSession.currentTier + 1;
-        ForgeAffixSO newOption = GenerateAffix(tier, resources);
-        if (newOption == null) return null;
-
-        CurrentSession.generatedOptions.Add(newOption);
-        ForgeInspiration inspiration = CreateInspiration(dice, newOption, optionIndex);
-        CurrentSession.generatedInspirations.Add(inspiration);
-
-        Debug.Log($"<color=yellow>冥想完成，生成启迪: {newOption.affixName} (T{newOption.tier})  启迪次数: {CurrentSession.ForgeCount}/3</color>");
-        return inspiration;
-    }
-
-    /// <summary>
-    /// 将一个持久启迪刻印到当前槽位。
-    /// </summary>
-    /// <param name="inspiration">玩家选择并长按完成的启迪记录。</param>
-    public void CommitAffix(ForgeInspiration inspiration)
-    {
-        if (CurrentSession == null || inspiration == null || inspiration.affix == null) return;
-
-        int idx = CurrentSession.currentTier;
-        CurrentSession.targetDice.forgeSlots[idx].affix = inspiration.affix;
-        CurrentSession.targetDice.forgeSlots[idx].isForged = true;
-        CurrentSession.targetDice.forgeSlots[idx].tier = idx + 1;
-        CurrentSession.targetDice.forgeSlots[idx].optionIndex = inspiration.optionIndex;
-        inspiration.isCommitted = true;
-        inspiration.slotIndex = idx;
-
-        Debug.Log($"<color=green>刻印完成！{CurrentSession.targetDice.diceName} 的 T{idx + 1} 槽位获得词条: {inspiration.affix.affixName}，启迪位置: {inspiration.optionIndex}</color>");
-
-        CurrentSession = null;
-    }
-
-    /// <summary>
-    /// 获取当前会话中生成的词条配置列表。
-    /// </summary>
-    /// <returns>当前会话的词条列表；没有会话时返回空列表。</returns>
-    public List<ForgeAffixSO> GetCurrentOptions()
-    {
-        return CurrentSession?.generatedOptions ?? new List<ForgeAffixSO>();
-    }
-
-    /// <summary>
-    /// 获取当前会话中生成的持久启迪记录。
-    /// </summary>
-    /// <returns>当前会话的启迪记录列表；没有会话时返回空列表。</returns>
-    public List<ForgeInspiration> GetCurrentInspirations()
-    {
-        return CurrentSession?.generatedInspirations ?? new List<ForgeInspiration>();
-    }
-
-    /// <summary>
-    /// 创建并挂载一个持久启迪记录。
-    /// </summary>
-    /// <param name="dice">启迪所属的目标骰子。</param>
-    /// <param name="affix">启迪包含的词条配置。</param>
-    /// <param name="optionIndex">启迪在法术周围的位置索引。</param>
-    /// <returns>新建的启迪记录。</returns>
-    private ForgeInspiration CreateInspiration(PlayerDice dice, ForgeAffixSO affix, int optionIndex)
-    {
-        EnsureInspirationList(dice);
         ForgeInspiration inspiration = new ForgeInspiration
         {
             affix = affix,
             optionIndex = optionIndex,
-            isCommitted = false,
-            slotIndex = CurrentSession != null ? CurrentSession.currentTier : -1
+            slotIndex = session.currentTier
         };
+        if (dice.forgeInspirations == null)
+            dice.forgeInspirations = new List<ForgeInspiration>();
         dice.forgeInspirations.Add(inspiration);
+        session.generatedInspirations.Add(inspiration);
+        session.generatedOptions.Add(affix);
+        session.investedResources.AddRange(resources);
+        session.diceLocked = true;
+
+        Debug.Log($"<color=yellow>启迪完成: {affix.affixName} — 第 {session.currentTier + 1} 轮，{session.ForgeCount}/3 次</color>");
         return inspiration;
     }
 
     /// <summary>
-    /// 确保骰子拥有启迪历史列表，兼容旧数据中列表为空的情况。
+    /// 仅允许刻印当前骰子、当前轮次实际生成且尚未刻印的启迪。
     /// </summary>
-    /// <param name="dice">需要检查的玩家骰子。</param>
-    private void EnsureInspirationList(PlayerDice dice)
+    public void CommitAffix(ForgeInspiration inspiration)
     {
-        if (dice != null && dice.forgeInspirations == null)
-            dice.forgeInspirations = new List<ForgeInspiration>();
+        ForgeSession session = CurrentSession;
+        if (session == null || inspiration == null || inspiration.affix == null || inspiration.isCommitted)
+            return;
+
+        PlayerDice dice = session.targetDice;
+        int roundIndex = session.currentTier;
+        if (GetNextRoundIndex(dice) != roundIndex
+            || inspiration.slotIndex != roundIndex
+            || !session.generatedInspirations.Contains(inspiration)
+            || dice.forgeInspirations == null
+            || !dice.forgeInspirations.Contains(inspiration))
+            return;
+
+        ForgeSlot slot = dice.forgeSlots[roundIndex];
+        slot.affix = inspiration.affix;
+        slot.isForged = true;
+        slot.tier = roundIndex + 1;
+        slot.optionIndex = inspiration.optionIndex;
+        inspiration.isCommitted = true;
+        CurrentSession = null;
+
+        Debug.Log($"<color=green>冥想完成！{dice.diceName} 第 {roundIndex + 1} 轮刻印: {inspiration.affix.affixName}</color>");
+    }
+
+    public List<ForgeAffixSO> GetCurrentOptions()
+    {
+        return CurrentSession != null
+            ? new List<ForgeAffixSO>(CurrentSession.generatedOptions)
+            : new List<ForgeAffixSO>();
+    }
+
+    public List<ForgeInspiration> GetCurrentInspirations()
+    {
+        return CurrentSession != null
+            ? new List<ForgeInspiration>(CurrentSession.generatedInspirations)
+            : new List<ForgeInspiration>();
+    }
+
+    private bool HasPendingInspirations()
+    {
+        return CurrentSession != null && CurrentSession.ForgeCount > 0;
+    }
+
+    private static int GetNextRoundIndex(PlayerDice dice)
+    {
+        if (dice == null || dice.forgeSlots == null || dice.forgeSlots.Count < 3) return -1;
+        for (int i = 0; i < 3; i++)
+            if (dice.forgeSlots[i] == null) return -1;
+        for (int i = 0; i < 3; i++)
+            if (!dice.forgeSlots[i].isForged) return i;
+        return -1;
     }
 
     // =========================================================
-    // 概率引擎
+    // 品质抽取：先抽品质，再在该品质的适用词条中等概率抽取
     // =========================================================
 
-    /// <summary>
-    /// 根据当前槽位等级和材料组合抽取一个词条。
-    /// </summary>
-    /// <param name="tier">当前刻印槽位等级，范围通常为 1-3。</param>
-    /// <param name="resources">本次冥想投入的材料列表。</param>
-    /// <returns>抽取到的词条配置。</returns>
-    private ForgeAffixSO GenerateAffix(int tier, List<ForgeResourceSO> resources)
+    private List<ForgeQualityPool> BuildQualityPools(PlayerDice dice, int roundIndex)
     {
-        bool isPure = DetermineTrack(resources);
+        ForgeQualityWeights weights = qualityWeightsConfig != null
+            ? qualityWeightsConfig.GetWeightsForRound(roundIndex)
+            : ForgeQualityWeights.Default;
+        List<ForgeQualityPool> pools = new List<ForgeQualityPool>();
+        if (allAffixes == null) return pools;
 
-        if (isPure)
+        for (int quality = 1; quality <= 3; quality++)
         {
-            ForgeResourceType pureType = resources[0].resourceType;
-            return RollFromPurePool(tier, pureType);
+            float weight = weights.GetWeight(quality);
+            if (weight <= 0f) continue;
+
+            List<ForgeAffixSO> affixes = new List<ForgeAffixSO>();
+            foreach (ForgeAffixSO affix in allAffixes)
+                if (affix != null && affix.tier == quality && affix.IsEligibleFor(dice) && !affixes.Contains(affix))
+                    affixes.Add(affix);
+
+            if (affixes.Count > 0)
+                pools.Add(new ForgeQualityPool(weight, affixes));
         }
-        else
-        {
-            return RollFromMixedPool(tier, resources);
-        }
+        return pools;
     }
 
-    /// <summary>
-    /// 判断材料组合是否进入纯度轨道：全部同属性且不是 Blank/Special。
-    /// </summary>
-    /// <param name="resources">本次冥想投入的材料列表。</param>
-    /// <returns>满足纯度轨道条件返回 true，否则走混合池。</returns>
-    private bool DetermineTrack(List<ForgeResourceSO> resources)
+    private static double GetTotalWeight(List<ForgeQualityPool> pools)
     {
-        if (resources.Count == 0) return false;
-
-        ForgeResourceType firstType = resources[0].resourceType;
-        if (firstType == ForgeResourceType.Blank || firstType == ForgeResourceType.Special)
-            return false;
-
-        foreach (var r in resources)
-        {
-            if (r.resourceType != firstType)
-                return false;
-        }
-        return true;
+        double totalWeight = 0d;
+        foreach (ForgeQualityPool pool in pools)
+            totalWeight += pool.weight;
+        return totalWeight;
     }
 
-    /// <summary>
-    /// 从纯度池抽取词条，只在指定属性且等级不高于当前槽位的词条中等概率选择。
-    /// </summary>
-    /// <param name="tier">当前刻印槽位等级。</param>
-    /// <param name="tag">纯度轨道对应的材料属性。</param>
-    /// <returns>抽取到的词条配置。</returns>
-    private ForgeAffixSO RollFromPurePool(int tier, ForgeResourceType tag)
+    private static ForgeAffixSO GenerateAffix(List<ForgeQualityPool> pools)
     {
-        var pool = allAffixes.Where(a => a.tier <= tier && a.tag == tag).ToList();
-        if (pool.Count == 0)
-        {
-            Debug.LogWarning($"纯度池为空 (tier<={tier}, tag={tag})，回退到通用池");
-            pool = allAffixes.Where(a => a.tier <= tier && a.tag == ForgeResourceType.Blank).ToList();
-        }
-        if (pool.Count == 0)
-        {
-            Debug.LogError("锻造池完全为空！请检查 ForgeManager 的 allAffixes 配置。");
-            return null;
-        }
-        return pool[Random.Range(0, pool.Count)];
-    }
+        double totalWeight = GetTotalWeight(pools);
+        if (totalWeight <= 0d || pools.Count == 0) return null;
 
-    /// <summary>
-    /// 从混合池抽取词条，根据投入材料属性为对应词条增加权重。
-    /// </summary>
-    /// <param name="tier">当前刻印槽位等级。</param>
-    /// <param name="resources">本次冥想投入的材料列表。</param>
-    /// <returns>按权重抽取到的词条配置。</returns>
-    private ForgeAffixSO RollFromMixedPool(int tier, List<ForgeResourceSO> resources)
-    {
-        var candidates = allAffixes.Where(a => a.tier <= tier).ToList();
-        if (candidates.Count == 0)
+        double roll = Random.value * totalWeight;
+        double cumulative = 0d;
+        ForgeQualityPool chosenPool = pools[pools.Count - 1];
+        foreach (ForgeQualityPool pool in pools)
         {
-            Debug.LogError($"无可用词条 (tier<={tier})");
-            return null;
-        }
-
-        // 计算权重：基础权重 1，每种属性资源按 rarity 叠加权重给对应 tag 的词条
-        Dictionary<ForgeAffixSO, float> weights = new Dictionary<ForgeAffixSO, float>();
-        foreach (var affix in candidates)
-        {
-            float w = 1f;
-            foreach (var res in resources)
+            cumulative += pool.weight;
+            if (roll < cumulative)
             {
-                if (res.resourceType != ForgeResourceType.Blank && res.resourceType != ForgeResourceType.Special)
-                {
-                    if (affix.tag == res.resourceType)
-                        w += res.rarity;
-                }
+                chosenPool = pool;
+                break;
             }
-            weights[affix] = w;
         }
-
-        float totalWeight = weights.Values.Sum();
-        float roll = Random.Range(0f, totalWeight);
-        float cumulative = 0f;
-
-        foreach (var kvp in weights)
-        {
-            cumulative += kvp.Value;
-            if (roll <= cumulative)
-                return kvp.Key;
-        }
-
-        return candidates[candidates.Count - 1]; // 兜底
+        return chosenPool.affixes[Random.Range(0, chosenPool.affixes.Count)];
     }
 }

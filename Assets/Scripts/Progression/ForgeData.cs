@@ -1,20 +1,19 @@
 using System.Collections.Generic;
 
 /// <summary>
-/// 冥想/锻造系统使用的材料属性分类，用于决定启迪词条的抽取池。
+/// 材料展示分类；当前任意三份材料均可启迪，不影响品质或词条概率。
 /// </summary>
 public enum ForgeResourceType
 {
-    Blank,   // 通用/空白资源
-    Fire,    // 火焰属性
-    Ice,     // 冰霜属性
-    Poison,  // 剧毒属性
-    Special  // 特殊催化剂（解锁隐藏词条池）
+    Blank,
+    Fire,
+    Ice,
+    Poison,
+    Special
 }
 
 /// <summary>
-/// 记录一次冥想生成的启迪节点。
-/// 包含启迪词条、它在法术周围的位置，以及是否已经被刻印。
+/// 记录一次启迪生成的节点及其所属轮次；只有当前会话生成的节点可以刻印。
 /// </summary>
 [System.Serializable]
 public class ForgeInspiration
@@ -26,33 +25,57 @@ public class ForgeInspiration
 }
 
 /// <summary>
-/// 骰子上最终被刻印的词条槽位。
-/// 每个骰子最多拥有三个槽位，对应 T1/T2/T3。
+/// 骰子上最终刻印的词条。三个槽位对应三轮冥想，与词条的铜银金品质无关。
 /// </summary>
 [System.Serializable]
 public class ForgeSlot
 {
-    public int tier;          // 1-3
+    public int tier; // 轮次 1-3，保留序列化字段名
     public ForgeAffixSO affix;
     public bool isForged;
-    public int optionIndex = -1; // 刻印时启迪所在的位置，-1 表示旧数据回退到 tier 位置
+    public int optionIndex = -1;
 }
 
 /// <summary>
-/// 一次正在进行的冥想会话。
-/// 负责保存目标骰子、当前槽位、已投入材料和本轮可选择的启迪。
+/// 一个可抽取词条及其最终概率；供卷轴预览使用。
+/// </summary>
+public struct ForgeOutcome
+{
+    public ForgeAffixSO affix;
+    public float probability;
+}
+
+/// <summary>
+/// 一轮正在进行的冥想。首次启迪后锁定骰子，最多生成三个节点，再选择一个刻印。
 /// </summary>
 public class ForgeSession
 {
     public PlayerDice targetDice;
-    public int currentTier;                              // 0-based: 0=T1, 1=T2, 2=T3
+    public int currentTier; // 0-based 轮次，不是词条品质
     public List<ForgeResourceSO> investedResources = new List<ForgeResourceSO>();
     public List<ForgeAffixSO> generatedOptions = new List<ForgeAffixSO>();
     public List<ForgeInspiration> generatedInspirations = new List<ForgeInspiration>();
-    public bool diceLocked = false;                      // 首次锻造后锁定骰子
+    public bool diceLocked;
 
-    public bool CanForgeMore => generatedOptions.Count < 3;
-    public int ForgeCount => generatedOptions.Count;
+    internal readonly List<ForgeQualityPool> qualityPools = new List<ForgeQualityPool>();
+
+    public bool CanForgeMore => ForgeCount < 3;
+    public int ForgeCount => generatedInspirations.Count;
+}
+
+/// <summary>
+/// 会话开始时固定的品质权重和候选池，预览与抽取共用这份快照。
+/// </summary>
+internal sealed class ForgeQualityPool
+{
+    internal readonly float weight;
+    internal readonly List<ForgeAffixSO> affixes;
+
+    internal ForgeQualityPool(float weight, List<ForgeAffixSO> affixes)
+    {
+        this.weight = weight;
+        this.affixes = affixes;
+    }
 }
 
 /// <summary>

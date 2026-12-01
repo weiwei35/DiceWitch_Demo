@@ -50,20 +50,28 @@ public class DiceDragger : MonoBehaviour
         originalPos = transform.position;
         originalRot = transform.rotation;
         
-        if (squadGroup != null)
+        if (physicsDice.miniCluster != null)
+        {
+            physicsDice.miniCluster.OnClusterDragStart(this);
+        }
+        else if (squadGroup != null)
         {
             squadGroup.OnSquadDragStart(this);
         }
         else 
         {
             isDragging = true;
-            rb.isKinematic = true;
+            if (rb != null) rb.isKinematic = true;
         }
     }
 
     public void OnManualMouseDrag()
     {
-        if (squadGroup != null)
+        if (physicsDice.miniCluster != null)
+        {
+            physicsDice.miniCluster.OnClusterDragUpdate();
+        }
+        else if (squadGroup != null)
         {
             UpdateTargetingArrow();
         }
@@ -77,7 +85,12 @@ public class DiceDragger : MonoBehaviour
 
     public void OnManualMouseUp()
     {
-        if (squadGroup != null)
+        if (physicsDice.miniCluster != null)
+        {
+            BattleTarget target = GetTargetUnderMouse_MainCamera();
+            physicsDice.miniCluster.OnClusterDragEnd(target);
+        }
+        else if (squadGroup != null)
         {
             BattleTarget target = GetTargetUnderMouse_MainCamera();
             squadGroup.OnSquadDragEnd(target);
@@ -109,7 +122,7 @@ public class DiceDragger : MonoBehaviour
         foreach (var result in uiResults)
         {
             // 看看 UI 上有没有挂 PlayerUITarget
-            PlayerUITarget uiTarget = result.gameObject.GetComponent<PlayerUITarget>();
+            PlayerUITarget uiTarget = result.gameObject.GetComponentInParent<PlayerUITarget>();
             if (uiTarget != null)
             {
                 return uiTarget;
@@ -136,6 +149,12 @@ public class DiceDragger : MonoBehaviour
         
         if (target != null)
         {
+            if (DiceThrower.Instance == null || !DiceThrower.Instance.TryBeginPlayerDiceUse(physicsDice))
+            {
+                ReturnToTray(true);
+                return;
+            }
+
             Debug.Log("命中目标！");
             BattleManager.Instance?.NotifyPlayerDiceTargeted(target);
             
@@ -183,19 +202,14 @@ public class DiceDragger : MonoBehaviour
         // 骰子盘是 Camera 模式的 UI，它就在 3D 世界里！
         // 我们直接把骰子在 DiceCamera 里的相对位置，映射到 RawImage 在 MainCamera 前的世界位置。
 
-        DiceViewMonitor monitor = DiceInputManager.Instance != null
-            ? DiceInputManager.Instance.diceViewMonitor
-            : DiceViewMonitor.Instance;
-        if (monitor == null) return;
-        Vector3 uiWorldPos = monitor.GetWorldPositionFromDice(transform.position);
-
-        // D. 稍微往摄像机反方向拉一点点，防止穿模
-        Vector3 arrowStart = uiWorldPos + new Vector3(0, 0, -2);
+        BattleTarget target = GetTargetUnderMouse_MainCamera();
+        Vector3 arrowStart = physicsDice.View2D != null
+            ? Get2DDiceArrowWorldPosition(target)
+            : GetLegacyDiceArrowWorldPosition();
 
         // --- 2. 计算终点 (保持不变) ---
         Ray mouseRay = Camera.main.ScreenPointToRay(Input.mousePosition);
         Vector3 arrowEnd;
-        BattleTarget target = GetTargetUnderMouse_MainCamera();
         if (target != null)
         {
             arrowEnd = target.transform.position;
@@ -213,13 +227,25 @@ public class DiceDragger : MonoBehaviour
 
     // --- 攻击与飞行 ---
 
-    public IEnumerator FlyAndHit(BattleTarget target, DiceFaceData damageData, int usedOrder, int remainingAtThrow)
+    public IEnumerator FlyAndHit(
+        BattleTarget target,
+        DiceFaceData damageData,
+        int usedOrder,
+        int remainingAtThrow,
+        bool startSpellResponse = true)
     {
-        // 1. 准备阶段：冻结物理
+        // 1. 准备阶段：冻结输入/物理
         isDragging = false;
-        rb.isKinematic = true;
+        if (rb != null) rb.isKinematic = true;
         // 关闭碰撞，防止飞行途中撞到玩家的 CharacterController 或其他东西
-        if(GetComponent<Collider>()) GetComponent<Collider>().enabled = false;
+        if (_collider != null) _collider.enabled = false;
+
+        if (physicsDice.View2D != null)
+        {
+            yield return Fly2DToTarget(target);
+        }
+        else
+        {
 
         // =================================================================
         // 🪄 核心修改：偷天换日 (Teleport & Layer Switch)
@@ -284,7 +310,9 @@ public class DiceDragger : MonoBehaviour
             yield return null;
         }
 
-        // --- 撞击结算 (代码保持不变) ---
+        }
+
+        // --- 撞击结算 (规则管线保持不变) ---
         if (target != null)
         {
             // 1. 伤害副本
@@ -341,8 +369,115 @@ public class DiceDragger : MonoBehaviour
                 }
             }
         }
-        DiceThrower.Instance?.HandlePlayerDiceResolved(physicsDice, physicsDice.PhysicalValue);
+        if (startSpellResponse)
+            DiceThrower.Instance?.HandlePlayerDiceResolved(physicsDice, physicsDice.PhysicalValue);
+        else
+            DiceThrower.Instance?.ConsumePlayerDiceWithoutResponse(physicsDice);
         Destroy(gameObject);
+    }
+
+    private IEnumerator Fly2DToTarget(BattleTarget target)
+    {
+        RectTransform diceRect = physicsDice.RectTransform;
+        RectTransform parentRect = diceRect != null ? diceRect.parent as RectTransform : null;
+        if (diceRect == null || parentRect == null)
+            yield break;
+
+        float duration = DiceThrower.Instance != null
+            ? Mathf.Max(0.01f, DiceThrower.Instance.diceUseFlightDuration)
+            : 0.35f;
+        float arcHeight = DiceThrower.Instance != null
+            ? Mathf.Max(0f, DiceThrower.Instance.diceUseArcHeightPixels)
+            : 90f;
+
+        Vector2 start = diceRect.anchoredPosition;
+        Vector2 end = start;
+        if (target != null)
+        {
+            Vector2 targetScreen;
+            RectTransform targetRect = target.transform as RectTransform;
+            if (targetRect != null)
+            {
+                Canvas targetCanvas = targetRect.GetComponentInParent<Canvas>();
+                Camera targetCamera = GetCanvasCamera(targetCanvas);
+                targetScreen = RectTransformUtility.WorldToScreenPoint(targetCamera, targetRect.position);
+            }
+            else
+            {
+                targetScreen = Camera.main != null
+                    ? (Vector2)Camera.main.WorldToScreenPoint(target.transform.position + Vector3.up * 0.5f)
+                    : (Vector2)Input.mousePosition;
+            }
+
+            Canvas diceCanvas = diceRect.GetComponentInParent<Canvas>();
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                parentRect,
+                targetScreen,
+                GetCanvasCamera(diceCanvas),
+                out end);
+        }
+
+        Vector2 control = (start + end) * 0.5f + Vector2.up * arcHeight;
+        physicsDice.BeginVisualRoll(duration, Mathf.Max(0, physicsDice.CurrentResultIndex));
+
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            if (target == null)
+                yield break;
+
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            Vector2 first = Vector2.LerpUnclamped(start, control, t);
+            Vector2 second = Vector2.LerpUnclamped(control, end, t);
+            diceRect.anchoredPosition = Vector2.LerpUnclamped(first, second, t);
+            yield return null;
+        }
+
+        physicsDice.SnapFaceUp(Mathf.Max(0, physicsDice.CurrentResultIndex));
+    }
+
+    private Vector3 Get2DDiceArrowWorldPosition(BattleTarget target = null)
+    {
+        Camera mainCamera = Camera.main;
+        RectTransform diceRect = physicsDice.RectTransform;
+        if (mainCamera == null || diceRect == null)
+            return transform.position;
+
+        if (target != null && target.transform is RectTransform)
+            return diceRect.position;
+
+        Canvas canvas = diceRect.GetComponentInParent<Canvas>();
+        Vector2 screen = RectTransformUtility.WorldToScreenPoint(GetCanvasCamera(canvas), diceRect.position);
+        Ray ray = mainCamera.ScreenPointToRay(screen);
+        Plane presentationPlane = new Plane(-mainCamera.transform.forward, Vector3.zero);
+        return presentationPlane.Raycast(ray, out float distance)
+            ? ray.GetPoint(distance)
+            : ray.GetPoint(10f);
+    }
+
+    public Vector3 GetArrowStartWorldPosition(BattleTarget target = null)
+    {
+        return physicsDice != null && physicsDice.View2D != null
+            ? Get2DDiceArrowWorldPosition(target)
+            : GetLegacyDiceArrowWorldPosition();
+    }
+
+    private Vector3 GetLegacyDiceArrowWorldPosition()
+    {
+        DiceViewMonitor monitor = DiceInputManager.Instance != null
+            ? DiceInputManager.Instance.diceViewMonitor
+            : DiceViewMonitor.Instance;
+        return monitor != null
+            ? monitor.GetWorldPositionFromDice(transform.position) + new Vector3(0, 0, -2)
+            : transform.position;
+    }
+
+    private static Camera GetCanvasCamera(Canvas canvas)
+    {
+        if (canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+            return null;
+        return canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
     }
 
     // --- 辅助方法：递归修改层级 ---

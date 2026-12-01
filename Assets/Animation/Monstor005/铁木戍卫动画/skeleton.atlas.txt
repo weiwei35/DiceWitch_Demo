@@ -1,0 +1,62 @@
+
+skeleton.png
+size: 1849,664
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+1叶子左
+  rotate: false
+  xy: 1319, 2
+  size: 87, 73
+  orig: 87, 73
+  offset: 0, 0
+  index: -1
+2眼睛下
+  rotate: false
+  xy: 1486, 24
+  size: 50, 51
+  orig: 52, 52
+  offset: 1, 0
+  index: -1
+3眼睛中
+  rotate: false
+  xy: 2, 4
+  size: 35, 37
+  orig: 36, 38
+  offset: 0, 1
+  index: -1
+4眼睛上
+  rotate: false
+  xy: 1538, 26
+  size: 47, 49
+  orig: 49, 49
+  offset: 1, 0
+  index: -1
+5头盔
+  rotate: false
+  xy: 828, 19
+  size: 489, 643
+  orig: 489, 643
+  offset: 0, 0
+  index: -1
+6后部木头冠部
+  rotate: true
+  xy: 1319, 77
+  size: 585, 528
+  orig: 585, 528
+  offset: 0, 0
+  index: -1
+7叶子右
+  rotate: false
+  xy: 1408, 7
+  size: 76, 68
+  orig: 76, 68
+  offset: 0, 0
+  index: -1
+铁木戍卫本体
+  rotate: true
+  xy: 2, 43
+  size: 619, 824
+  orig: 619, 825
+  offset: 0, 1
+  index: -1

@@ -1,15 +1,24 @@
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using DG.Tweening;
+using UnityEngine.UI;
 
 public class DiceThrower : MonoBehaviour
 {
     public static DiceThrower Instance;
 
     [Header("Dice Prefab")]
-    public GameObject dicePrefab;
-    public Transform spawnPoint;
+    [Tooltip("新的纯 2D UI 骰子预制体。运行时战斗与地图只使用它。")]
+    public GameObject dice2DPrefab;
+    [Tooltip("战斗骰子所在的固定 UI 容器。")]
+    public RectTransform battleDiceContainer;
+    [Tooltip("任何骰子未配置专属样式时使用的六面与翻滚动画。")]
+    public Dice2DVisualProfileSO defaultDice2DProfile;
+
+    [HideInInspector] public GameObject dicePrefab;
+    [HideInInspector] public Transform spawnPoint;
 
     [Header("In-place Roll Settings")]
     public float rollSpinDuration = 1.1f;
@@ -17,38 +26,68 @@ public class DiceThrower : MonoBehaviour
     public float rollStopInterval = 0.16f;
     public float randomSpinSpeed = 1260f;
 
+    [Header("Player Round Launch Presentation")]
+    [Tooltip("骰子从手部飞向排列位置所需时间。")]
+    [Min(0.01f)] public float launchFlightDuration = 0.24f;
+    [Tooltip("相邻骰子开始飞出的时间间隔；小于飞行时间时会形成连续飞出的节奏。")]
+    [Min(0f)] public float launchInterval = 0.07f;
+    [Tooltip("骰子生成时相对正常尺寸的比例。")]
+    [Range(0.001f, 1f)] public float launchStartScale = 0.06f;
+    [HideInInspector] public float launchArcHeight = 0.055f;
+    [Tooltip("抵达前放大的轻微过冲倍数，用于产生回弹感。")]
+    [Range(1f, 1.3f)] public float launchScaleOvershoot = 1.07f;
+    [Tooltip("2D 飞行弧线高度（UI 像素）。")]
+    [Min(0f)] public float launchArcHeightPixels = 48f;
+    [Tooltip("玩家将骰子投向目标的飞行时间。")]
+    [Min(0.01f)] public float diceUseFlightDuration = 0.35f;
+    [Tooltip("玩家将骰子投向目标时的 2D 弧线高度（UI 像素）。")]
+    [Min(0f)] public float diceUseArcHeightPixels = 90f;
+
     [Header("Layout Settings (整理排版)")]
-    public Transform layoutCenter;           // 最终整齐排列的中心点
-    public float diceSpacing = 0.16f;
+    [HideInInspector] public Transform layoutCenter;
+    [HideInInspector] public float diceSpacing = 0.16f;
     public float layoutTweenDuration = 0.4f;
 
-    [Header("Row Layout Settings (分行排版)")]
-    [Tooltip("每行最多摆放的骰子数，超过则换到下一行。")]
-    public int maxDicePerRow = 3;
-    [Tooltip("多行时，行与行之间的间距（z 方向）。")]
-    public float rowSpacing = 0.14f;
-    [Tooltip("骰子世界尺寸，用于相机包围盒估算。")]
-    public float diceSize = 0.1f;
+    [Header("Battle Arc Layout (左手弧形排布)")]
+    [Tooltip("弧线中心相对 Battle Dice Container 的偏移，不跟随左手动画。")]
+    public Vector2 arcCenterOffsetPixels = new Vector2(-20f, -300f);
+    [Tooltip("弧线的水平、垂直半径。骰面始终保持正向。")]
+    public Vector2 arcRadiusPixels = new Vector2(285f, 210f);
+    [Tooltip("相邻位置的角度间隔。少量骰子居中，多颗骰子向左右展开。")]
+    [Range(5f, 60f)] public float arcSlotAngleDegrees = 30f;
+    [HideInInspector] public float diceSize = 0.1f;
+    [Tooltip("2D 骰子的稳定布局/点击框尺寸。")]
+    [Min(1f)] public float diceHitboxSizePixels = 148f;
 
     [Header("Elemental Split")]
-    [Tooltip("元素学派生成的1点小骰预制体。")]
-    public GameObject elementMiniDicePrefab;
-    [Min(0.01f)] public float miniDiceColumnSpacing = 0.07f;
-    [Min(0.01f)] public float miniDiceRowSpacing = 0.07f;
+    [HideInInspector] public GameObject elementMiniDicePrefab;
+    [HideInInspector] public float miniDiceColumnSpacing = 0.07f;
+    [HideInInspector] public float miniDiceRowSpacing = 0.07f;
+    [Min(1f)] public float miniDiceColumnSpacingPixels = 48f;
+    [Min(1f)] public float miniDiceRowSpacingPixels = 48f;
+    [Range(0.1f, 1f)] public float elementMiniScale = 0.46f;
     [Min(0.05f)] public float splitAnimationDuration = 0.3f;
+    [Tooltip("元素小骰消耗后，剩余小骰在同一格内重新紧凑排列的时间。")]
+    [Min(0f)] public float elementVolleyRepackDuration = 0.12f;
+    [Tooltip("本次并行法术响应完成后，到下一颗元素小骰发射前的节奏间隔。")]
+    [Min(0f)] public float elementVolleyInterval = 0.06f;
 
     [Header("Spell Response Animation")]
-    [Min(0.05f)] public float flipDuration = 0.35f;
+    [HideInInspector] public float flipDuration = 0.35f;
+    [Tooltip("法术改变物理面时播放 2D 翻滚动画的时长；默认约为完整炼金动画的一半。")]
+    [Min(0.05f)] public float spellRollDuration = 0.34f;
+    [Tooltip("炼金学派在翻滚前额外抖动的时长。")]
+    [Min(0f)] public float alchemyShakeDuration = 0.12f;
     [Min(0f)] public float responseInterval = 0.08f;
-    [Min(0f)] public float alchemyShakeStrength = 0.035f;
+    [HideInInspector] public float alchemyShakeStrength = 0.035f;
     [Tooltip("任意学派响应特效的自动销毁时间。")]
     [Min(0f)] public float spellVfxLifetime = 1.2f;
-    [Min(0f)] public float arcaneSpinSpeed = 900f;
+    [HideInInspector] public float arcaneSpinSpeed = 900f;
+    [Tooltip("2D 炼金响应抖动幅度（UI 像素）。")]
+    [Min(0f)] public float alchemyShakeStrengthPixels = 8f;
 
-    [Header("Battle Dice Hand-Drawn Visual")]
-    [Tooltip("只在战斗骰子实例上使用；材质中的参数统一控制所有骰子的手绘风格。")]
-    public Material battleDiceBodyMaterial;
-    public Material battleDiceFaceMaterial;
+    [HideInInspector] public Material battleDiceBodyMaterial;
+    [HideInInspector] public Material battleDiceFaceMaterial;
 
     void Awake() { Instance = this; }
 
@@ -56,6 +95,11 @@ public class DiceThrower : MonoBehaviour
     private List<PhysicsDice> _highlightedDiceList = new List<PhysicsDice>();
     private Dictionary<PhysicsDice, Color> _highlightOriginalColors = new Dictionary<PhysicsDice, Color>();
     private List<PhysicsDice> activeDiceList = new List<PhysicsDice>();
+
+    // Positions survive consumption for the entire round. Split members share
+    // their source's slot, even when a squad later loses members or regroups.
+    private readonly List<float> _battleArcOffsets = new List<float>();
+    private readonly Dictionary<PhysicsDice, int> _battleArcSlotByDice = new Dictionary<PhysicsDice, int>();
 
     private struct LayoutSlot
     {
@@ -68,13 +112,19 @@ public class DiceThrower : MonoBehaviour
     private int _totalDiceExpected = 0; 
     private Coroutine _throwCoroutine;
     private Coroutine _readyCoroutine;
+    private Animator _activeHandRollAnimator;
     private bool _diceReadyForInput;
     private bool _roundOpeningPrepared;
     private bool _isSpellResponding;
+    private bool _deferSettlementLayout;
     private Coroutine _spellResponseCoroutine;
+    private Coroutine _elementVolleyCoroutine;
+    private readonly List<Coroutine> _parallelSpellResponseCoroutines = new List<Coroutine>();
     private bool _battleDiceVisualsActive;
+    private bool _standaloneDiceMode;
 
     public bool AreDiceReadyForInput => _diceReadyForInput && !IsAnyDiceRolling();
+    public IReadOnlyList<PhysicsDice> ActiveDice => activeDiceList;
 
     public void RegisterDice(PhysicsDice dice)
     {
@@ -102,6 +152,8 @@ public class DiceThrower : MonoBehaviour
 
     public void TryOrganizeDiceLayout()
     {
+        if (_deferSettlementLayout) return;
+
         if (_settledDiceCount >= _totalDiceExpected && _totalDiceExpected > 0 && !IsAnyDiceRolling())
         {
             OrganizeDiceLayout();
@@ -119,10 +171,13 @@ public class DiceThrower : MonoBehaviour
     {
         if (dice == null) return;
 
-        if (_container == null) _container = new GameObject("--- Dice Container ---").transform;
-        dice.transform.SetParent(_container);
+        if (_container == null)
+            _container = battleDiceContainer != null ? battleDiceContainer : new GameObject("--- Dice Container ---").transform;
 
-        if (dicePrefab != null)
+        if (dice.transform.parent == null || dice.View2D == null)
+            dice.transform.SetParent(_container, dice.View2D == null);
+
+        if (dice.View2D == null && dicePrefab != null)
             SetLayerRecursively(dice.gameObject, dicePrefab.layer);
     }
 
@@ -137,24 +192,41 @@ public class DiceThrower : MonoBehaviour
         }
     }
 
-    public void SpawnAndThrow(List<BattleDiceEntry> diceEntries)
+    public void SpawnAndThrow(
+        List<BattleDiceEntry> diceEntries,
+        Animator handRollAnimator,
+        string handRollStateName,
+        RectTransform launchAnchor)
     {
         ClearOldDice();
+        ResetBattleArcSlots(diceEntries.Count);
+        _standaloneDiceMode = false;
         _battleDiceVisualsActive = true;
         _diceReadyForInput = false;
         _roundOpeningPrepared = false;
+        BattleManager.Instance?.SetDiceSpellResponseActive(true);
 
         _totalDiceExpected = diceEntries.Count; 
-        if (_container == null) _container = new GameObject("--- Dice Container ---").transform;
+        _container = battleDiceContainer != null
+            ? battleDiceContainer
+            : _container != null ? _container : new GameObject("--- Dice Container ---").transform;
 
         if (_throwCoroutine != null) StopCoroutine(_throwCoroutine);
-        _throwCoroutine = StartCoroutine(CinematicThrowSequence(diceEntries));
+        _throwCoroutine = StartCoroutine(CinematicThrowSequence(
+            diceEntries,
+            handRollAnimator,
+            handRollStateName,
+            launchAnchor));
     }
 
     // =========================================================
-    // 【核心演出】固定位置生成 -> 原地随机旋转 -> 依次吸附到结果面
+    // 【核心演出】手部摇骰 -> 结果面朝上生成 -> 依次弧线飞到排列位置
     // =========================================================
-    private IEnumerator CinematicThrowSequence(List<BattleDiceEntry> diceEntries)
+    private IEnumerator CinematicThrowSequence(
+        List<BattleDiceEntry> diceEntries,
+        Animator handRollAnimator,
+        string handRollStateName,
+        RectTransform launchAnchor)
     {
         int count = diceEntries.Count;
         if (count == 0)
@@ -162,56 +234,209 @@ public class DiceThrower : MonoBehaviour
             _roundOpeningPrepared = true;
             _diceReadyForInput = true;
             BattleManager.Instance?.SetDiceSpellResponseActive(false);
+            _throwCoroutine = null;
             yield break;
         }
+
+        yield return PlayHandRollOnce(handRollAnimator, handRollStateName);
+
+        Vector3 fallbackLaunchPosition = spawnPoint != null
+            ? spawnPoint.position
+            : GetLayoutSlotPos(0, count);
+        Vector3 launchPosition = launchAnchor != null ? launchAnchor.position : fallbackLaunchPosition;
+        Vector3 arcOffset = GetCanvasVector(Vector2.up * launchArcHeightPixels);
+        List<PhysicsDice> launchedDice = new List<PhysicsDice>(count);
+        int completedFlights = 0;
 
         for (int i = 0; i < count; i++)
         {
             var entry = diceEntries[i];
             Vector3 targetPos = GetLayoutSlotPos(i, count);
 
-            GameObject newDiceObj = Instantiate(dicePrefab, targetPos, Random.rotation);
-            newDiceObj.transform.SetParent(_container);
-        
-            PhysicsDice pDice = newDiceObj.GetComponent<PhysicsDice>();
+            PhysicsDice pDice = CreateDiceInstance(entry.combatData, entry.sourceRef, entry.forcedResultValue, _container, launchPosition);
+            GameObject newDiceObj = pDice != null ? pDice.gameObject : null;
             if (pDice != null)
             {
                 ApplyBattleHandDraw(pDice);
-                pDice.Initialize(entry.combatData, entry.sourceRef, entry.forcedResultValue); 
-                pDice.SnapFaceUp(pDice.GetMaxValueFaceIndex());
+
+                int resultFaceIndex = pDice.DetermineRollResultFaceIndex();
+                if (!pDice.PrepareRollResult(resultFaceIndex, false))
+                {
+                    Destroy(newDiceObj);
+                    continue;
+                }
+
                 activeDiceList.Add(pDice);
+                _battleArcSlotByDice[pDice] = i;
+                launchedDice.Add(pDice);
                 pDice.OnDiceSettled += HandleSingleDiceSettled;
-                
                 pDice.StopMotionAndSetKinematic(true);
+
+                Vector3 finalScale = pDice.transform.localScale;
+                pDice.transform.localScale = finalScale * launchStartScale;
+                pDice.BeginVisualRoll(launchFlightDuration, resultFaceIndex);
+                StartLaunchTween(
+                    pDice,
+                    launchPosition,
+                    targetPos,
+                    arcOffset,
+                    finalScale,
+                    () =>
+                    {
+                        if (pDice != null) pDice.SnapFaceUp(resultFaceIndex);
+                        completedFlights++;
+                    });
+            }
+            else
+            {
+                Debug.LogError("2D 骰子预制体缺少 PhysicsDice，无法播放玩家回合投骰演出。", newDiceObj);
+                if (newDiceObj != null) Destroy(newDiceObj);
+            }
+
+            if (launchInterval > 0f && i < count - 1)
+                yield return new WaitForSeconds(launchInterval);
+        }
+
+        _totalDiceExpected = launchedDice.Count;
+        if (_totalDiceExpected == 0)
+        {
+            _roundOpeningPrepared = true;
+            _diceReadyForInput = true;
+            BattleManager.Instance?.SetDiceSpellResponseActive(false);
+            _throwCoroutine = null;
+            yield break;
+        }
+
+        yield return new WaitUntil(() => completedFlights >= launchedDice.Count);
+
+        // 所有骰子到达后才提交游戏结算，避免飞行途中触发分裂或其他连锁。
+        _deferSettlementLayout = true;
+        try
+        {
+            foreach (PhysicsDice dice in launchedDice)
+            {
+                if (dice != null)
+                    dice.CompletePreparedRoll();
             }
         }
+        finally
+        {
+            _deferSettlementLayout = false;
+        }
 
+        bool topologyChanged = activeDiceList.Count != launchedDice.Count
+            || activeDiceList.Any(dice => dice == null || !launchedDice.Contains(dice));
+
+        if (topologyChanged)
+        {
+            OrganizeDiceLayout();
+        }
+        else
+        {
+            ScheduleDiceReady(0f);
+        }
+
+        _throwCoroutine = null;
+    }
+
+    private IEnumerator PlayHandRollOnce(Animator animator, string stateName)
+    {
+        if (animator == null
+            || animator.runtimeAnimatorController == null
+            || !animator.gameObject.activeInHierarchy)
+        {
+            yield break;
+        }
+
+        int stateHash = Animator.StringToHash(stateName);
+        if (string.IsNullOrWhiteSpace(stateName) || !animator.HasState(0, stateHash))
+        {
+            Debug.LogWarning($"PlayerHand_Left Animator 找不到状态：{stateName}，本回合将跳过手部摇骰动画。", animator);
+            yield break;
+        }
+
+        _activeHandRollAnimator = animator;
+        animator.enabled = true;
+        animator.Play(stateHash, 0, 0f);
+        animator.Update(0f);
         yield return null;
 
-        for (int i = 0; i < activeDiceList.Count; i++)
+        while (animator != null
+            && animator.isActiveAndEnabled
+            && animator.gameObject.activeInHierarchy
+            && (animator.IsInTransition(0)
+                || animator.GetCurrentAnimatorStateInfo(0).normalizedTime < 1f))
         {
-            PhysicsDice pDice = activeDiceList[i];
-            if (pDice == null) continue;
-
-            RollDiceInPlace(pDice, i);
+            yield return null;
         }
+
+        // 禁用 Animator 以保持作者制作的最后一帧，下一回合会从第 0 帧重新播放。
+        if (animator != null)
+            animator.enabled = false;
+        if (_activeHandRollAnimator == animator)
+            _activeHandRollAnimator = null;
+    }
+
+    private void StartLaunchTween(
+        PhysicsDice dice,
+        Vector3 startPosition,
+        Vector3 targetPosition,
+        Vector3 arcOffset,
+        Vector3 finalScale,
+        TweenCallback onComplete)
+    {
+        float duration = Mathf.Max(0.01f, launchFlightDuration);
+        float progress = 0f;
+        Transform diceTransform = dice.transform;
+
+        Tween moveTween = DOTween.To(
+                () => progress,
+                value =>
+                {
+                    progress = value;
+                    if (diceTransform == null) return;
+
+                    Vector3 linearPosition = Vector3.LerpUnclamped(startPosition, targetPosition, value);
+                    float arc = 4f * value * (1f - value);
+                    diceTransform.position = linearPosition + arcOffset * arc;
+                },
+                1f,
+                duration)
+            .SetEase(Ease.OutCubic)
+            .SetTarget(diceTransform);
+
+        Sequence scaleTween = DOTween.Sequence()
+            .Append(diceTransform.DOScale(finalScale * launchScaleOvershoot, duration * 0.8f).SetEase(Ease.OutCubic))
+            .Append(diceTransform.DOScale(finalScale, duration * 0.2f).SetEase(Ease.InOutSine));
+
+        DOTween.Sequence()
+            .Join(moveTween)
+            .Join(scaleTween)
+            .SetTarget(diceTransform)
+            .OnComplete(onComplete);
+    }
+
+    private Vector3 GetCanvasVector(Vector2 localVector)
+    {
+        RectTransform container = _container as RectTransform;
+        return container != null ? container.TransformVector(localVector) : (Vector3)localVector;
     }
 
     public PhysicsDice SpawnSingleDice(RuntimeDiceData data, PlayerDice sourceRef = null)
     {
+        _standaloneDiceMode = false;
         _battleDiceVisualsActive = true;
         _diceReadyForInput = false;
-        Vector3 targetPos = layoutCenter != null ? layoutCenter.position : spawnPoint.position;
-        GameObject newDiceObj = Instantiate(dicePrefab, targetPos, Random.rotation);
-        if (_container != null) newDiceObj.transform.SetParent(_container);
-
-        PhysicsDice pDice = newDiceObj.GetComponent<PhysicsDice>();
+        _container = battleDiceContainer != null ? battleDiceContainer : _container;
+        PruneBattleArcOwners();
+        Vector3 targetPos = GetLayoutSlotPos(0, 1);
+        PhysicsDice pDice = CreateDiceInstance(data, sourceRef, 0, _container, targetPos);
         if (pDice != null)
         {
             ApplyBattleHandDraw(pDice);
-            pDice.Initialize(data, sourceRef);
             pDice.SnapFaceUp(pDice.GetMaxValueFaceIndex());
             activeDiceList.Add(pDice);
+            pDice.transform.position = GetBattleArcSlotWorld(GetOrAssignBattleArcSlot(pDice));
             pDice.OnDiceSettled += HandleSingleDiceSettled;
             _totalDiceExpected++;
 
@@ -222,17 +447,23 @@ public class DiceThrower : MonoBehaviour
         return null;
     }
 
-    public PhysicsDice SpawnIdleSingleDice(RuntimeDiceData data, PlayerDice sourceRef = null)
+    public PhysicsDice SpawnIdleSingleDice(
+        RuntimeDiceData data,
+        PlayerDice sourceRef = null,
+        RectTransform container = null,
+        Dice2DVisualProfileSO visualProfileOverride = null,
+        int initialFaceIndex = -1)
     {
         _battleDiceVisualsActive = false;
-        Vector3 targetPos = layoutCenter != null ? layoutCenter.position : spawnPoint.position;
-        GameObject newDiceObj = Instantiate(dicePrefab, targetPos, Random.rotation);
-
-        PhysicsDice pDice = newDiceObj.GetComponent<PhysicsDice>();
+        _standaloneDiceMode = true;
+        _container = container != null ? container : battleDiceContainer != null ? battleDiceContainer : _container;
+        Vector3 targetPos = _container != null ? _container.position : transform.position;
+        PhysicsDice pDice = CreateDiceInstance(data, sourceRef, 0, _container, targetPos, visualProfileOverride);
         if (pDice == null) return null;
 
-        pDice.Initialize(data, sourceRef);
-        pDice.SnapFaceUp(pDice.GetMaxValueFaceIndex());
+        int faceIndex = initialFaceIndex >= 0 ? initialFaceIndex : pDice.GetMaxValueFaceIndex();
+        pDice.ForceSetValue(Mathf.Clamp(faceIndex, 0, 5));
+        pDice.SnapFaceUp(Mathf.Clamp(faceIndex, 0, 5));
         RegisterDice(pDice);
 
         pDice.StopMotionAndSetKinematic(true);
@@ -268,6 +499,86 @@ public class DiceThrower : MonoBehaviour
         dice.RollInPlace(resultFaceIndex, duration, rollSettleDuration, randomSpinSpeed);
     }
 
+    public bool TryBeginPlayerDiceUse(PhysicsDice dice)
+    {
+        if (dice == null || !AreDiceReadyForInput || !activeDiceList.Contains(dice))
+            return false;
+
+        _diceReadyForInput = false;
+        BattleManager.Instance?.SetDiceSpellResponseActive(true);
+        return true;
+    }
+
+    public PhysicsDice SpawnSettledDice(
+        RuntimeDiceData data,
+        PlayerDice sourceRef,
+        Vector3 worldPosition,
+        float scale = 1f)
+    {
+        _container = battleDiceContainer != null ? battleDiceContainer : _container;
+        PhysicsDice dice = CreateDiceInstance(data, sourceRef, 0, _container, worldPosition);
+        if (dice == null) return null;
+        dice.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale);
+        dice.ForceSetValue(0);
+        RegisterSettledDice(dice);
+        return dice;
+    }
+
+    private PhysicsDice CreateDiceInstance(
+        RuntimeDiceData data,
+        PlayerDice sourceRef,
+        int forcedResultValue,
+        Transform parent,
+        Vector3 worldPosition,
+        Dice2DVisualProfileSO visualProfileOverride = null)
+    {
+        GameObject instance;
+        if (dice2DPrefab != null)
+        {
+            instance = Instantiate(dice2DPrefab, parent, false);
+        }
+        else
+        {
+            instance = CreateRuntimeDice2DObject(parent);
+            Debug.LogWarning("DiceThrower 未配置 Dice2D Prefab，已使用运行时后备对象。", this);
+        }
+
+        instance.transform.position = worldPosition;
+        instance.transform.localRotation = Quaternion.identity;
+        PhysicsDice dice = instance.GetComponent<PhysicsDice>();
+        if (dice == null)
+        {
+            Destroy(instance);
+            return null;
+        }
+
+        dice.Initialize(data, sourceRef, forcedResultValue, visualProfileOverride);
+        return dice;
+    }
+
+    private GameObject CreateRuntimeDice2DObject(Transform parent)
+    {
+        GameObject root = new GameObject("Dice2D(Runtime)", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        RectTransform rootRect = root.GetComponent<RectTransform>();
+        rootRect.SetParent(parent, false);
+        rootRect.sizeDelta = Vector2.one * diceHitboxSizePixels;
+        Image hit = root.GetComponent<Image>();
+        hit.color = new Color(1f, 1f, 1f, 0.001f);
+
+        GameObject visualObject = new GameObject("Visual", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        RectTransform visualRect = visualObject.GetComponent<RectTransform>();
+        visualRect.SetParent(rootRect, false);
+        visualRect.anchorMin = visualRect.anchorMax = visualRect.pivot = new Vector2(0.5f, 0.5f);
+        Image visual = visualObject.GetComponent<Image>();
+        visual.raycastTarget = false;
+
+        root.AddComponent<Dice2DView>();
+        root.AddComponent<PhysicsDice>();
+        root.AddComponent<DiceDragger>();
+        root.AddComponent<DiceHover>();
+        return root;
+    }
+
     // ---------------------------------------------------------
     // 阶段 3：落地静止后，重新吸附排队
     // ---------------------------------------------------------
@@ -275,18 +586,28 @@ public class DiceThrower : MonoBehaviour
     {
         if (_isSpellResponding) return;
         _settledDiceCount++;
+        if (_standaloneDiceMode)
+        {
+            _diceReadyForInput = true;
+            return;
+        }
         TryOrganizeDiceLayout();
     }
 
     private void OrganizeDiceLayout(bool scheduleReady = true)
     {
+        if (_standaloneDiceMode) return;
+
         // 清理已被外部销毁的骰子引用
         activeDiceList.RemoveAll(d => d == null);
+        PruneBattleArcOwners();
 
         List<LayoutSlot> layoutSlots = BuildLayoutSlots();
 
         int count = layoutSlots.Count;
         if (count == 0) return;
+        if (_battleArcOffsets.Count == 0)
+            ResetBattleArcSlots(count);
 
         SetAllHandDrawSettled(false);
 
@@ -295,7 +616,7 @@ public class DiceThrower : MonoBehaviour
             LayoutSlot slot = layoutSlots[i];
 
             // 再次冻结物理，让动画接管整理
-            Vector3 targetPos = GetLayoutSlotPos(i, count);
+            Vector3 targetPos = GetBattleArcSlotWorld(GetOrAssignBattleArcSlot(slot.dice));
 
             if (slot.squad != null)
             {
@@ -305,7 +626,7 @@ public class DiceThrower : MonoBehaviour
 
             if (slot.miniCluster != null)
             {
-                slot.miniCluster.ArrangeAt(targetPos, 3, miniDiceColumnSpacing, miniDiceRowSpacing, layoutTweenDuration);
+                slot.miniCluster.ArrangeAt(targetPos, 3, miniDiceColumnSpacingPixels, miniDiceRowSpacingPixels, layoutTweenDuration);
                 continue;
             }
 
@@ -315,21 +636,25 @@ public class DiceThrower : MonoBehaviour
             dice.StopMotionAndSetKinematic(true);
 
             dice.transform.DOMove(targetPos, layoutTweenDuration).SetEase(Ease.OutQuad);
-            dice.transform.DORotateQuaternion(dice.GetCurrentResultRotation(), layoutTweenDuration).SetEase(Ease.OutQuad);
         }
 
         if (scheduleReady)
         {
-            if (_readyCoroutine != null)
-                StopCoroutine(_readyCoroutine);
-            _readyCoroutine = StartCoroutine(MarkDiceReadyAfterLayout());
+            ScheduleDiceReady(layoutTweenDuration);
         }
     }
 
-    private IEnumerator MarkDiceReadyAfterLayout()
+    private void ScheduleDiceReady(float delay)
     {
-        if (layoutTweenDuration > 0f)
-            yield return new WaitForSeconds(layoutTweenDuration);
+        if (_readyCoroutine != null)
+            StopCoroutine(_readyCoroutine);
+        _readyCoroutine = StartCoroutine(MarkDiceReadyAfterPresentation(delay));
+    }
+
+    private IEnumerator MarkDiceReadyAfterPresentation(float delay)
+    {
+        if (delay > 0f)
+            yield return new WaitForSeconds(delay);
 
         if (!_roundOpeningPrepared)
         {
@@ -359,14 +684,14 @@ public class DiceThrower : MonoBehaviour
             if (dice.miniCluster != null)
             {
                 if (addedMiniClusters.Add(dice.miniCluster))
-                    slots.Add(new LayoutSlot { miniCluster = dice.miniCluster });
+                    slots.Add(new LayoutSlot { dice = dice, miniCluster = dice.miniCluster });
                 continue;
             }
 
             if (squad != null)
             {
                 if (addedSquads.Add(squad))
-                    slots.Add(new LayoutSlot { squad = squad });
+                    slots.Add(new LayoutSlot { dice = dice, squad = squad });
             }
             else
             {
@@ -378,46 +703,123 @@ public class DiceThrower : MonoBehaviour
     }
 
     // ---------------------------------------------------------
-    // 多行网格排版：每行最多 maxDicePerRow 个，逐行水平居中，行沿 z 方向排列
+    // Round opening is centered; later layout uses the reserved slot per die.
     // ---------------------------------------------------------
     public Vector3 GetLayoutSlotPos(int index, int count)
     {
-        int perRow = Mathf.Max(1, maxDicePerRow);
-        int row = index / perRow;
-        int colInRow = index % perRow;
-        int colsInThisRow = Mathf.Clamp(count - row * perRow, 1, perRow);
-        int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)perRow));
-
-        float rowWidth = (colsInThisRow - 1) * diceSpacing;
-        float startX = -rowWidth * 0.5f;
-        float z = (row - (rows - 1) * 0.5f) * rowSpacing;
-
-        Vector3 centerPos = layoutCenter != null ? layoutCenter.position
-            : (spawnPoint != null ? spawnPoint.position : transform.position);
-        return centerPos + Vector3.right * (startX + colInRow * diceSpacing) + Vector3.forward * z;
+        return ArcLocalToWorld(GetArcLocalPosition(index - (Mathf.Max(1, count) - 1) * 0.5f));
     }
 
-    // 当前骰子网格的包围盒尺寸（含旋转外接球余量），供相机适配使用。
+    public void InheritBattleLayoutSlot(PhysicsDice source, PhysicsDice replacement)
+    {
+        if (_standaloneDiceMode || source == null || replacement == null) return;
+        _battleArcSlotByDice[replacement] = GetOrAssignBattleArcSlot(source);
+    }
+
+    private void ResetBattleArcSlots(int count)
+    {
+        _battleArcOffsets.Clear();
+        _battleArcSlotByDice.Clear();
+        for (int i = 0; i < count; i++)
+            _battleArcOffsets.Add(i - (count - 1) * 0.5f);
+    }
+
+    private void PruneBattleArcOwners()
+    {
+        foreach (PhysicsDice dice in _battleArcSlotByDice.Keys.ToArray())
+            if (dice == null || !activeDiceList.Contains(dice))
+                _battleArcSlotByDice.Remove(dice);
+    }
+
+    private int GetOrAssignBattleArcSlot(PhysicsDice dice)
+    {
+        if (_battleArcSlotByDice.TryGetValue(dice, out int existing))
+            return existing;
+
+        int available = -1;
+        for (int i = 0; i < _battleArcOffsets.Count; i++)
+        {
+            if (_battleArcSlotByDice.ContainsValue(i)) continue;
+            if (available < 0 || Mathf.Abs(_battleArcOffsets[i]) < Mathf.Abs(_battleArcOffsets[available]))
+                available = i;
+        }
+
+        if (available < 0)
+        {
+            float offset = 0f;
+            if (_battleArcOffsets.Count > 0)
+            {
+                float left = _battleArcOffsets.Min();
+                float right = _battleArcOffsets.Max();
+                offset = Mathf.Abs(left) <= Mathf.Abs(right) ? left - 1f : right + 1f;
+            }
+            available = _battleArcOffsets.Count;
+            _battleArcOffsets.Add(offset);
+        }
+
+        _battleArcSlotByDice.Add(dice, available);
+        return available;
+    }
+
+    private Vector3 GetBattleArcSlotWorld(int slot)
+    {
+        return ArcLocalToWorld(GetArcLocalPosition(_battleArcOffsets[slot]));
+    }
+
+    private Vector2 GetArcLocalPosition(float offset)
+    {
+        float step = Mathf.Clamp(arcSlotAngleDegrees, 5f, 60f);
+        float angle = offset * step;
+        float radians = Mathf.Clamp(angle, -90f, 90f) * Mathf.Deg2Rad;
+        Vector2 position = arcCenterOffsetPixels + new Vector2(
+            Mathf.Sin(radians) * Mathf.Max(1f, arcRadiusPixels.x),
+            Mathf.Cos(radians) * Mathf.Max(1f, arcRadiusPixels.y));
+
+        // Overflow continues outwards at the ends, never wrapping under the hand.
+        float overflow = Mathf.Max(0f, Mathf.Abs(angle) - 90f) / step;
+        float spacing = Mathf.Max(diceHitboxSizePixels, miniDiceColumnSpacingPixels * 2f + diceHitboxSizePixels * elementMiniScale);
+        position.x += Mathf.Sign(offset) * overflow * spacing;
+        return position;
+    }
+
+    private Vector3 ArcLocalToWorld(Vector2 position)
+    {
+        if (battleDiceContainer != null)
+            return battleDiceContainer.TransformPoint(position);
+
+        Vector3 center = layoutCenter != null ? layoutCenter.position
+            : spawnPoint != null ? spawnPoint.position : transform.position;
+        float scale = diceSpacing / Mathf.Max(1f, diceHitboxSizePixels);
+        return center + new Vector3(position.x, 0f, position.y) * scale;
+    }
+
+    // Include reserved holes, so consuming a die never changes the tray's bounds.
     public Vector2 GetLayoutBoundsSize(int count)
     {
-        int perRow = Mathf.Max(1, maxDicePerRow);
-        int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)perRow));
-        int cols = Mathf.Min(Mathf.Max(1, count), perRow);
+        Bounds bounds = GetArcLocalBounds(count);
+        float width = Mathf.Max(diceHitboxSizePixels, miniDiceColumnSpacingPixels * 2f + diceHitboxSizePixels * elementMiniScale);
+        float height = Mathf.Max(diceHitboxSizePixels, miniDiceRowSpacingPixels + diceHitboxSizePixels * elementMiniScale);
+        Vector2 size = (Vector2)bounds.size + new Vector2(width, height);
+        return battleDiceContainer != null ? size : size * (diceSpacing / Mathf.Max(1f, diceHitboxSizePixels));
+    }
 
-        float outerRadius = diceSize * Mathf.Sqrt(3f) * 0.5f; // 立方体旋转时的外接球半径
-        float width = (cols - 1) * diceSpacing + outerRadius * 2f;
-        float height = (rows - 1) * rowSpacing + outerRadius * 2f;
-
-        // 单颗元素骰也可能分裂成 2×3 小骰，固定机位至少要能完整容纳这一组。
-        width = Mathf.Max(width, miniDiceColumnSpacing * 2f + diceSize);
-        height = Mathf.Max(height, miniDiceRowSpacing + diceSize);
-        return new Vector2(width, height);
+    private Bounds GetArcLocalBounds(int count)
+    {
+        int slots = _battleArcOffsets.Count > 0 ? _battleArcOffsets.Count : Mathf.Max(1, count);
+        Bounds bounds = new Bounds();
+        for (int i = 0; i < slots; i++)
+        {
+            float offset = _battleArcOffsets.Count > 0 ? _battleArcOffsets[i] : i - (slots - 1) * 0.5f;
+            Vector2 position = GetArcLocalPosition(offset);
+            if (i == 0) bounds = new Bounds(position, Vector3.zero);
+            else bounds.Encapsulate(position);
+        }
+        return bounds;
     }
 
     public Vector3 GetLayoutCenterWorld()
     {
-        return layoutCenter != null ? layoutCenter.position
-            : (spawnPoint != null ? spawnPoint.position : transform.position);
+        return ArcLocalToWorld(GetArcLocalBounds(1).center);
     }
 
     public Vector3 GetOrganizedEuler(PhysicsDice dice, Camera cam, int forcedUpFaceIndex = -1)
@@ -508,15 +910,27 @@ public class DiceThrower : MonoBehaviour
         if (_throwCoroutine != null) StopCoroutine(_throwCoroutine);
         if (_readyCoroutine != null) StopCoroutine(_readyCoroutine);
         if (_spellResponseCoroutine != null) StopCoroutine(_spellResponseCoroutine);
+        if (_elementVolleyCoroutine != null) StopCoroutine(_elementVolleyCoroutine);
+        foreach (Coroutine responseCoroutine in _parallelSpellResponseCoroutines)
+            if (responseCoroutine != null) StopCoroutine(responseCoroutine);
+        _parallelSpellResponseCoroutines.Clear();
+
+        // 战斗在摇骰演出中被中断时，不能让手部 Animator 在隐藏界面后继续运行。
+        if (_activeHandRollAnimator != null)
+            _activeHandRollAnimator.enabled = false;
+        _activeHandRollAnimator = null;
 
         StopHighlight();
         _throwCoroutine = null;
         _readyCoroutine = null;
         _spellResponseCoroutine = null;
+        _elementVolleyCoroutine = null;
         _roundOpeningPrepared = false;
         _isSpellResponding = false;
+        _deferSettlementLayout = false;
         _diceReadyForInput = false;
         _battleDiceVisualsActive = false;
+        _standaloneDiceMode = false;
         _settledDiceCount = 0; 
         _totalDiceExpected = 0;
 
@@ -525,6 +939,7 @@ public class DiceThrower : MonoBehaviour
             if (activeDiceList[i] != null) Destroy(activeDiceList[i].gameObject);
         }
         activeDiceList.Clear();
+        ResetBattleArcSlots(0);
 
         var allSquads = FindObjectsOfType<DiceSquadGroup>();
         foreach (var squad in allSquads) Destroy(squad.gameObject);
@@ -547,6 +962,7 @@ public class DiceThrower : MonoBehaviour
         if (usedDice == null) return;
 
         activeDiceList.Remove(usedDice);
+        _battleArcSlotByDice.Remove(usedDice);
         RemoveFromMiniCluster(usedDice);
         if (BattleManager.Instance != null && !BattleManager.Instance.IsBattleActive)
             return;
@@ -554,6 +970,112 @@ public class DiceThrower : MonoBehaviour
 
         if (_spellResponseCoroutine != null) StopCoroutine(_spellResponseCoroutine);
         _spellResponseCoroutine = StartCoroutine(ProcessUsedDiceResponses(usedPhysicalValue));
+    }
+
+    public void ConsumePlayerDiceWithoutResponse(PhysicsDice usedDice)
+    {
+        if (usedDice == null) return;
+
+        activeDiceList.Remove(usedDice);
+        _battleArcSlotByDice.Remove(usedDice);
+        RemoveFromMiniCluster(usedDice, false);
+    }
+
+    public bool TryStartElementVolley(MiniDiceCluster cluster, BattleTarget target)
+    {
+        if (cluster == null
+            || target == null
+            || _elementVolleyCoroutine != null
+            || !AreDiceReadyForInput)
+        {
+            return false;
+        }
+
+        _diceReadyForInput = false;
+        _isSpellResponding = true;
+        SetAllHandDrawSettled(false);
+        BattleManager.Instance?.SetDiceSpellResponseActive(true);
+        _elementVolleyCoroutine = StartCoroutine(ProcessElementVolley(cluster, target));
+        return true;
+    }
+
+    private IEnumerator ProcessElementVolley(MiniDiceCluster cluster, BattleTarget target)
+    {
+        while (cluster != null && cluster.HasMembers && !IsElementVolleyTargetUnavailable(target))
+        {
+            PhysicsDice miniDice = cluster.FirstMember;
+            DiceDragger attacker = miniDice != null ? miniDice.GetComponent<DiceDragger>() : null;
+            if (miniDice == null || attacker == null)
+            {
+                if (miniDice != null)
+                    cluster.RemoveMember(miniDice);
+                continue;
+            }
+
+            int usedPhysicalValue = miniDice.PhysicalValue;
+            DiceFaceData data = miniDice.GetCurrentData();
+            BattleManager.Instance?.TriggerPlayerUseDice();
+            int usedOrder = BattleManager.Instance != null ? BattleManager.Instance.diceUsedThisTurn : 1;
+            int remainingAtThrow = GetValidDiceCount();
+
+            yield return attacker.StartCoroutine(attacker.FlyAndHit(
+                target,
+                data,
+                usedOrder,
+                remainingAtThrow,
+                false));
+
+            if (cluster != null && cluster.HasMembers)
+                cluster.RearrangeMembers(elementVolleyRepackDuration);
+
+            // 每颗元素小骰都算一次骰子使用；同一次触发的其他法术并行响应。
+            List<SpellResponse> responses = BuildResponses(usedPhysicalValue);
+            yield return PlayResponsesInParallel(responses);
+
+            if (elementVolleyInterval > 0f
+                && cluster != null
+                && cluster.HasMembers
+                && !IsElementVolleyTargetUnavailable(target))
+            {
+                yield return new WaitForSeconds(elementVolleyInterval);
+            }
+        }
+
+        if (cluster != null)
+        {
+            cluster.CompleteVolley();
+            if (!cluster.HasMembers)
+                Destroy(cluster.gameObject);
+        }
+
+        _parallelSpellResponseCoroutines.Clear();
+        _elementVolleyCoroutine = null;
+        _isSpellResponding = false;
+
+        if (BattleManager.Instance != null && !BattleManager.Instance.IsBattleActive)
+            yield break;
+
+        activeDiceList.RemoveAll(dice => dice == null);
+        if (activeDiceList.Count > 0)
+        {
+            OrganizeDiceLayout();
+        }
+        else
+        {
+            SetAllHandDrawSettled(true);
+            _diceReadyForInput = true;
+            BattleManager.Instance?.SetDiceSpellResponseActive(false);
+        }
+    }
+
+    private static bool IsElementVolleyTargetUnavailable(BattleTarget target)
+    {
+        if (target == null || !target.gameObject.activeInHierarchy)
+            return true;
+
+        return target.team == GameEnums.TargetTeam.Enemy
+            && target is EnemyTarget enemy
+            && enemy.currentHp <= 0;
     }
 
     private IEnumerator ProcessRoundOpening()
@@ -652,23 +1174,63 @@ public class DiceThrower : MonoBehaviour
         }
     }
 
+    private IEnumerator PlayResponsesInParallel(List<SpellResponse> responses)
+    {
+        int pendingResponses = 0;
+        List<Coroutine> currentBatch = new List<Coroutine>();
+
+        foreach (SpellResponse response in responses)
+        {
+            if (response.dice == null) continue;
+
+            pendingResponses++;
+            Coroutine coroutine = StartCoroutine(PlayResponseAndSignal(
+                response,
+                () => pendingResponses--));
+            currentBatch.Add(coroutine);
+            _parallelSpellResponseCoroutines.Add(coroutine);
+        }
+
+        while (pendingResponses > 0)
+            yield return null;
+
+        foreach (Coroutine coroutine in currentBatch)
+            _parallelSpellResponseCoroutines.Remove(coroutine);
+    }
+
+    private IEnumerator PlayResponseAndSignal(SpellResponse response, System.Action onComplete)
+    {
+        try
+        {
+            yield return PlayResponse(response);
+        }
+        finally
+        {
+            onComplete?.Invoke();
+        }
+    }
+
     private IEnumerator PlayResponse(SpellResponse response)
     {
         PhysicsDice dice = response.dice;
-        SpawnSpellVfx(response.spell, dice.transform.position);
+        SpawnSpellVfx(response.spell, dice);
 
         switch (response.spell.spellType)
         {
             case DiceSpellType.Alchemy:
-                yield return dice.transform.DOShakePosition(flipDuration * 0.45f, alchemyShakeStrength, 12, 45f).WaitForCompletion();
-                yield return FlipToValue(dice, response.targetValue, flipDuration * 0.55f);
+                RectTransform diceRect = dice.RectTransform;
+                if (alchemyShakeDuration > 0f && diceRect != null)
+                    yield return diceRect.DOShakeAnchorPos(alchemyShakeDuration, alchemyShakeStrengthPixels, 12, 45f).WaitForCompletion();
+                else if (alchemyShakeDuration > 0f)
+                    yield return dice.transform.DOShakePosition(alchemyShakeDuration, alchemyShakeStrength, 12, 45f).WaitForCompletion();
+                yield return FlipToValue(dice, response.targetValue, spellRollDuration);
                 break;
             case DiceSpellType.Arcane:
-                dice.RollPhysicalInPlace(dice.FindFaceIndexForValue(response.targetValue), flipDuration, flipDuration * 0.35f, arcaneSpinSpeed);
+                dice.RollPhysicalInPlace(dice.FindFaceIndexForValue(response.targetValue), spellRollDuration, spellRollDuration * 0.35f, arcaneSpinSpeed);
                 yield return new WaitUntil(() => dice == null || !dice.isRolling);
                 break;
             default:
-                yield return FlipToValue(dice, response.targetValue, flipDuration);
+                yield return FlipToValue(dice, response.targetValue, spellRollDuration);
                 break;
         }
     }
@@ -677,6 +1239,13 @@ public class DiceThrower : MonoBehaviour
     {
         int faceIndex = dice.FindFaceIndexForValue(value);
         if (faceIndex < 0) yield break;
+
+        if (dice.View2D != null)
+        {
+            yield return dice.PlayVisualRoll(Mathf.Max(0.05f, duration), faceIndex);
+            dice.SetPhysicalResultByFaceIndex(faceIndex);
+            yield break;
+        }
 
         Quaternion target = dice.GetFaceUpRotation(faceIndex);
         Quaternion raised = Quaternion.AngleAxis(180f, Vector3.right) * target;
@@ -689,57 +1258,55 @@ public class DiceThrower : MonoBehaviour
     {
         int count = Mathf.Clamp(source.PhysicalValue, 1, 6);
         Vector3 center = source.transform.position;
-        Vector3 originalScale = source.transform.localScale;
         PlayerDice parentSource = source.sourceDataRef;
         DiceSpellSO sourceSpell = source.Spell;
-        SpawnSpellVfx(source.Spell, center);
+        Dice2DVisualProfileSO sourceProfile = source.RuntimeData != null ? source.RuntimeData.visualProfile : null;
+        SpawnSpellVfx(source.Spell, source);
 
         yield return source.transform.DOScale(Vector3.zero, splitAnimationDuration).SetEase(Ease.InBack).WaitForCompletion();
 
+        int sourceSlot = GetOrAssignBattleArcSlot(source);
         int sourceIndex = activeDiceList.IndexOf(source);
         activeDiceList.Remove(source);
+        _battleArcSlotByDice.Remove(source);
         Destroy(source.gameObject);
 
-        GameObject prefab = elementMiniDicePrefab != null ? elementMiniDicePrefab : dicePrefab;
         GameObject clusterObject = new GameObject($"ElementMiniCluster_{Time.frameCount}");
         clusterObject.transform.SetParent(_container);
         MiniDiceCluster cluster = clusterObject.AddComponent<MiniDiceCluster>();
 
         for (int i = 0; i < count; i++)
         {
-            GameObject child = Instantiate(prefab, center, Quaternion.identity, _container);
-            PhysicsDice mini = child.GetComponent<PhysicsDice>();
+            RuntimeDiceData data = BuildOnePointMiniData(sourceSpell, sourceProfile);
+            PhysicsDice mini = CreateDiceInstance(data, i == 0 ? parentSource : null, 0, _container, center);
             if (mini == null)
             {
-                Destroy(child);
                 continue;
             }
 
             ApplyBattleHandDraw(mini);
-            RuntimeDiceData data = BuildOnePointMiniData(sourceSpell);
-            PlayerDice inspirationSource = i == 0 ? parentSource : null;
-            mini.Initialize(data, inspirationSource);
             mini.ForceSetValue(0);
             mini.SnapFaceUp(0);
             mini.StopMotionAndSetKinematic(true);
             mini.miniCluster = cluster;
+            _battleArcSlotByDice[mini] = sourceSlot;
             cluster.members.Add(mini);
             activeDiceList.Insert(Mathf.Clamp(sourceIndex + i, 0, activeDiceList.Count), mini);
 
-            Vector3 configuredScale = child.transform.localScale;
-            child.transform.localScale = Vector3.zero;
-            child.transform.DOScale(configuredScale == Vector3.zero ? originalScale * 0.45f : configuredScale, splitAnimationDuration).SetEase(Ease.OutBack);
+            mini.transform.localScale = Vector3.zero;
+            mini.transform.DOScale(Vector3.one * elementMiniScale, splitAnimationDuration).SetEase(Ease.OutBack);
         }
 
         yield return new WaitForSeconds(splitAnimationDuration);
     }
 
-    private static RuntimeDiceData BuildOnePointMiniData(DiceSpellSO sourceSpell)
+    private static RuntimeDiceData BuildOnePointMiniData(DiceSpellSO sourceSpell, Dice2DVisualProfileSO sourceProfile)
     {
         RuntimeDiceData data = new RuntimeDiceData
         {
             diceName = "元素小骰",
-            bodyColor = sourceSpell != null ? sourceSpell.diceColor : Color.white
+            bodyColor = sourceSpell != null ? sourceSpell.diceColor : Color.white,
+            visualProfile = sourceProfile
         };
         for (int i = 0; i < 6; i++)
             data.faces[i] = new DiceFaceData
@@ -751,10 +1318,37 @@ public class DiceThrower : MonoBehaviour
         return data;
     }
 
-    private void SpawnSpellVfx(DiceSpellSO spell, Vector3 position)
+    private void SpawnSpellVfx(DiceSpellSO spell, PhysicsDice dice)
     {
-        if (spell == null || spell.triggerVfx == null) return;
-        GameObject instance = Instantiate(spell.triggerVfx, position, Quaternion.identity);
+        if (spell == null || spell.triggerVfx == null || dice == null) return;
+
+        RectTransform vfxPrefabRect = spell.triggerVfx.transform as RectTransform;
+        GameObject instance;
+        if (dice.View2D != null && vfxPrefabRect != null && dice.transform.parent != null)
+        {
+            instance = Instantiate(spell.triggerVfx, dice.transform.parent, false);
+            instance.transform.position = dice.transform.position;
+            instance.transform.SetAsLastSibling();
+        }
+        else
+        {
+            Vector3 position = dice.transform.position;
+            if (dice.View2D != null && Camera.main != null)
+            {
+                RectTransform rect = dice.RectTransform;
+                Canvas canvas = rect != null ? rect.GetComponentInParent<Canvas>() : null;
+                Camera canvasCamera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay
+                    ? null
+                    : canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
+                Vector2 screen = RectTransformUtility.WorldToScreenPoint(canvasCamera, position);
+                Ray ray = Camera.main.ScreenPointToRay(screen);
+                Plane plane = new Plane(-Camera.main.transform.forward, Vector3.zero);
+                if (plane.Raycast(ray, out float distance))
+                    position = ray.GetPoint(distance);
+            }
+            instance = Instantiate(spell.triggerVfx, position, Quaternion.identity);
+        }
+
         Destroy(instance, Mathf.Max(0.05f, spellVfxLifetime));
     }
 
@@ -776,12 +1370,12 @@ public class DiceThrower : MonoBehaviour
             if (dice != null) dice.SetHandDrawSettled(settled);
     }
 
-    private static void RemoveFromMiniCluster(PhysicsDice dice)
+    private static void RemoveFromMiniCluster(PhysicsDice dice, bool destroyEmptyCluster = true)
     {
         MiniDiceCluster cluster = dice.miniCluster;
         if (cluster == null) return;
-        cluster.members.Remove(dice);
-        if (cluster.members.Count == 0) Destroy(cluster.gameObject);
+        cluster.RemoveMember(dice);
+        if (destroyEmptyCluster && !cluster.HasMembers) Destroy(cluster.gameObject);
     }
 
     public PhysicsDice GetFirstAvailableBattleDice()
@@ -810,6 +1404,8 @@ public class DiceThrower : MonoBehaviour
             if (dice.sourceDataRef == targetData)
             {
                 _highlightedDiceList.Add(dice);
+                if (dice.View2D != null)
+                    dice.SetHighlighted2D(true, Color.yellow);
                 if (dice.diceRenderer != null)
                 {
                     Color originalColor = dice.diceRenderer.material.color;
@@ -828,6 +1424,8 @@ public class DiceThrower : MonoBehaviour
             {
                 if (dice != null)
                 {
+                    if (dice.View2D != null)
+                        dice.SetHighlighted2D(false, Color.yellow);
                     if (dice.diceRenderer != null && _highlightOriginalColors.TryGetValue(dice, out Color originalColor))
                     {
                         dice.diceRenderer.material.color = originalColor;

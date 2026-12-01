@@ -18,11 +18,13 @@ MonoBehaviour:
   description: "\u6295\u63B7\u7ED3\u675F\u540E\uFF0C\u6309\u7269\u7406\u70B9\u6570\u5206\u88C2\u4E3A\u7B49\u91CF\u76841\u70B9\u5C0F\u9AB0\u3002"
   spellId: dice_001
   spellType: 0
+  rewardDiceIcon: {fileID: 21300000, guid: abb910c63ab6640858b9cc4d728f2fea, type: 3}
+  visualProfile: {fileID: 11400000, guid: c2ae2aee54b194913b2895185473ccb1, type: 2}
   faceSprites:
-  - {fileID: 21300000, guid: 18733a81fdb7944a786b094b59e2fd01, type: 3}
-  - {fileID: 21300000, guid: 8d14245955fb141d68640cd227e6c095, type: 3}
-  - {fileID: 21300000, guid: d96eb224b69fd4d1fb9020d23bc6f1a0, type: 3}
-  - {fileID: 21300000, guid: 665fb1e78210b46ff98185adbb9bcd82, type: 3}
-  - {fileID: 21300000, guid: 67d9c0da39caf47a49ea1c38dfed9a7b, type: 3}
-  - {fileID: 21300000, guid: b9bce7d720fcb48a2b8c6d821a45fc97, type: 3}
+  - {fileID: 21300000, guid: 14bbf7319b6f2478cb95bf4bdf7f41c3, type: 3}
+  - {fileID: 21300000, guid: 87b5f71842e0049f8bbcc9599ea230f4, type: 3}
+  - {fileID: 21300000, guid: 836e6a8cc25e949c889d3e9e29194566, type: 3}
+  - {fileID: 21300000, guid: 6eceb58ae3a35411b801dd90ec649da4, type: 3}
+  - {fileID: 21300000, guid: ed6e8976354c844709a632833320addf, type: 3}
+  - {fileID: 21300000, guid: 168bc39c00f6b48d7852738f461da9ee, type: 3}
   triggerVfx: {fileID: 0}

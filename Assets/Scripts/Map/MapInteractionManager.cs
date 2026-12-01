@@ -9,10 +9,19 @@ public class MapInteractionManager : MonoBehaviour
     public static MapInteractionManager Instance;
 
     [Header("References")]
-    public DiceViewMonitor mapDiceViewMonitor;
+    [Tooltip("地图骰子的纯 2D UI 容器。")]
+    public RectTransform mapDiceContainer;
     public DiceDataSO mapDiceData;
+    [Tooltip("地图骰独立的六物理面与翻滚动画；未配置时使用 DiceThrower 默认样式。")]
+    public Dice2DVisualProfileSO mapDiceVisualProfile;
     public MapViewController mapUI;
     public TMP_FontAsset fontMaterial;
+
+    [Header("Map Dice Presentation")]
+    [Tooltip("待机显示的物理面索引（0~5）。当前为索引 5，即第六面，数值为 3。")]
+    [Range(0, 5)] public int idlePhysicalFaceIndex = 5;
+    [Tooltip("结果面显示后停留多久再移动棋子。")]
+    [Min(0f)] public float resultRevealHoldDuration = 0.25f;
 
     [Header("Pawn Settings")]
     public GameObject playerPawnPrefab;  
@@ -29,6 +38,7 @@ public class MapInteractionManager : MonoBehaviour
     private PhysicsDice _mapDice;
     private ProjectedDiceWeakGuide _projectedDiceGuide;
     private bool _mapDiceStageActive;
+    private Coroutine _resultCoroutine;
     public PhysicsDice MapDice => _mapDice;
     public bool IsMapDiceStageActive => _mapDiceStageActive;
 
@@ -44,11 +54,10 @@ public class MapInteractionManager : MonoBehaviour
     {
         if (!_mapDiceStageActive || _isProcessing || _spawnedPawn == null)
             return;
-        if (!Input.GetMouseButtonDown(0) || mapDiceViewMonitor == null)
+        if (!Input.GetMouseButtonDown(0))
             return;
 
-        PhysicsDice clickedDice = mapDiceViewMonitor.GetDiceUnderScreenPoint(Input.mousePosition);
-        if (clickedDice == _mapDice)
+        if (IsMapDiceAtScreenPoint(Input.mousePosition))
             RollMapDice();
     }
 
@@ -86,6 +95,11 @@ public class MapInteractionManager : MonoBehaviour
 
     public void EnterMapDiceStage()
     {
+        if (_resultCoroutine != null)
+        {
+            StopCoroutine(_resultCoroutine);
+            _resultCoroutine = null;
+        }
         _mapDiceStageActive = true;
         ReleaseMapDiceReference();
         WeakGuideService.Instance?.ActivateScreen(this);
@@ -100,6 +114,14 @@ public class MapInteractionManager : MonoBehaviour
 
     public void ExitMapDiceStage()
     {
+        if (_resultCoroutine != null)
+        {
+            StopCoroutine(_resultCoroutine);
+            _resultCoroutine = null;
+        }
+        _isProcessing = false;
+        _selectedBranchRoomId = null;
+        HideBranchChoiceButtons();
         _mapDiceStageActive = false;
         WeakGuideService.Instance?.DeactivateScreen(this);
         _projectedDiceGuide?.Hide();
@@ -133,7 +155,12 @@ public class MapInteractionManager : MonoBehaviour
         if (_mapDice != null) return;
         if (DiceThrower.Instance == null || mapDiceData == null) return;
 
-        _mapDice = DiceThrower.Instance.SpawnIdleSingleDice(RuntimeDiceData.FromSO(mapDiceData));
+        _mapDice = DiceThrower.Instance.SpawnIdleSingleDice(
+            RuntimeDiceData.FromSO(mapDiceData),
+            null,
+            mapDiceContainer,
+            mapDiceVisualProfile,
+            idlePhysicalFaceIndex);
         if (_mapDice == null) return;
 
         DiceDragger dragger = _mapDice.GetComponent<DiceDragger>();
@@ -144,7 +171,6 @@ public class MapInteractionManager : MonoBehaviour
     {
         if (!_mapDiceStageActive
             || _mapDice == null
-            || mapDiceViewMonitor == null
             || WeakGuideService.Instance == null
             || WeakGuideService.Instance.IsCompleted(WeakGuideIds.MapRollDice))
         {
@@ -152,7 +178,7 @@ public class MapInteractionManager : MonoBehaviour
             return;
         }
 
-        _projectedDiceGuide.Bind(mapDiceViewMonitor, _mapDice);
+        _projectedDiceGuide.Bind(_mapDice);
         _projectedDiceGuide.Show(this, WeakGuideIds.MapRollDice);
     }
 
@@ -170,15 +196,34 @@ public class MapInteractionManager : MonoBehaviour
         if (_mapDice != null)
             _mapDice.OnDiceSettled -= HandleDiceResult;
 
-        // =========================================================
-        // 【新增】掷出骰子了，立刻恢复摄像机的自动跟随模式！
-        // =========================================================
-        if (mapUI != null)
-        {
-            mapUI.ResumeAutoFollow();
-        }
+        if (_resultCoroutine != null) StopCoroutine(_resultCoroutine);
+        _resultCoroutine = StartCoroutine(HoldResultThenMove(steps));
+    }
 
-        StartCoroutine(MoveBySteps(steps));
+    private IEnumerator HoldResultThenMove(int steps)
+    {
+        if (resultRevealHoldDuration > 0f)
+            yield return new WaitForSeconds(resultRevealHoldDuration);
+
+        if (mapUI != null)
+            mapUI.ResumeAutoFollow();
+
+        yield return MoveBySteps(steps);
+        _resultCoroutine = null;
+    }
+
+    public bool IsMapDiceAtScreenPoint(Vector2 screenPosition)
+    {
+        if (!_mapDiceStageActive || _mapDice == null || _mapDice.isRolling)
+            return false;
+
+        RectTransform rect = _mapDice.RectTransform;
+        if (rect == null) return false;
+        Canvas canvas = rect.GetComponentInParent<Canvas>();
+        Camera camera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay
+            ? null
+            : canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
+        return RectTransformUtility.RectangleContainsScreenPoint(rect, screenPosition, camera);
     }
 
     private IEnumerator MoveBySteps(int steps)

@@ -19,6 +19,12 @@ public class DiceSpellSO : DiceAbilitySO
     public DiceSpellType spellType;
 
     [Header("Optional Visual")]
+    [Tooltip("升级三选一及学派对比使用的立体骰子图，不参与战斗骰面/旋转动画。")]
+    public Sprite rewardDiceIcon;
+
+    [Tooltip("该法术骰子的六物理面与翻滚动画。未配置时使用 DiceThrower 的默认 2D 配置。")]
+    public Dice2DVisualProfileSO visualProfile;
+
     [Tooltip("按点数 1~6 配置的骰面贴图。")]
     public Sprite[] faceSprites = new Sprite[6];
 

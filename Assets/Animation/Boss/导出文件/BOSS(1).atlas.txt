@@ -1,0 +1,167 @@
+
+BOSS(1).png
+size: 1980,1335
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+1
+  rotate: false
+  xy: 1626, 49
+  size: 331, 314
+  orig: 331, 314
+  offset: 0, 0
+  index: -1
+10
+  rotate: true
+  xy: 1532, 117
+  size: 70, 75
+  orig: 70, 75
+  offset: 0, 0
+  index: -1
+11
+  rotate: true
+  xy: 1379, 2
+  size: 79, 104
+  orig: 79, 104
+  offset: 0, 0
+  index: -1
+12
+  rotate: true
+  xy: 1886, 1006
+  size: 58, 90
+  orig: 58, 91
+  offset: 0, 0
+  index: -1
+13
+  rotate: false
+  xy: 2, 969
+  size: 1882, 364
+  orig: 1882, 364
+  offset: 0, 0
+  index: -1
+14
+  rotate: true
+  xy: 1256, 19
+  size: 168, 121
+  orig: 168, 122
+  offset: 0, 1
+  index: -1
+15
+  rotate: true
+  xy: 1886, 1126
+  size: 207, 92
+  orig: 207, 92
+  offset: 0, 0
+  index: -1
+16
+  rotate: false
+  xy: 1626, 365
+  size: 344, 337
+  orig: 344, 337
+  offset: 0, 0
+  index: -1
+17
+  rotate: false
+  xy: 2, 4
+  size: 210, 125
+  orig: 211, 125
+  offset: 1, 0
+  index: -1
+18
+  rotate: true
+  xy: 868, 17
+  size: 170, 108
+  orig: 170, 108
+  offset: 0, 0
+  index: -1
+19
+  rotate: false
+  xy: 330, 9
+  size: 132, 178
+  orig: 134, 179
+  offset: 1, 0
+  index: -1
+2
+  rotate: true
+  xy: 214, 6
+  size: 123, 114
+  orig: 125, 114
+  offset: 1, 0
+  index: -1
+20
+  rotate: false
+  xy: 464, 16
+  size: 402, 171
+  orig: 403, 171
+  offset: 1, 0
+  index: -1
+21
+  rotate: false
+  xy: 255, 189
+  size: 1369, 513
+  orig: 1369, 515
+  offset: 0, 2
+  index: -1
+22
+  rotate: true
+  xy: 2, 131
+  size: 571, 251
+  orig: 571, 298
+  offset: 0, 0
+  index: -1
+23
+  rotate: false
+  xy: 2, 707
+  size: 1882, 260
+  orig: 1882, 260
+  offset: 0, 0
+  index: -1
+3
+  rotate: true
+  xy: 1886, 855
+  size: 149, 88
+  orig: 149, 90
+  offset: 0, 2
+  index: -1
+4
+  rotate: true
+  xy: 1886, 704
+  size: 149, 88
+  orig: 149, 90
+  offset: 0, 2
+  index: -1
+5
+  rotate: true
+  xy: 1117, 19
+  size: 168, 137
+  orig: 169, 137
+  offset: 1, 0
+  index: -1
+6
+  rotate: false
+  xy: 1460, 112
+  size: 70, 75
+  orig: 70, 75
+  offset: 0, 0
+  index: -1
+7
+  rotate: false
+  xy: 1379, 83
+  size: 79, 104
+  orig: 79, 104
+  offset: 0, 0
+  index: -1
+8
+  rotate: true
+  xy: 1886, 1066
+  size: 58, 90
+  orig: 58, 91
+  offset: 0, 0
+  index: -1
+9
+  rotate: true
+  xy: 978, 18
+  size: 169, 137
+  orig: 169, 137
+  offset: 0, 0
+  index: -1

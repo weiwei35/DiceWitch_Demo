@@ -1,183 +1,152 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 冥想界面的骰子选择与预览模块。
-/// 负责可锻造骰子列表、左右切换、中心/当前图标、tooltip 和切换动画。
+/// 按法阵顺序显示七个固定骰子槽。选择以骰子实例为单位，已完成冥想的骰子仍可查看。
 /// </summary>
 public class ForgeDiceSelectionPanel : MonoBehaviour
 {
-    [Header("Selection")]
-    public Button previousDiceButton;
-    public Button nextDiceButton;
+    private const int DiceSlotCount = 7;
+
+    [Header("Fixed Dice Slots")]
+    public ForgeDiceListSlot[] slots = new ForgeDiceListSlot[DiceSlotCount];
 
     [Header("Preview")]
     public Image spellIconImage;
-    public Image currentDiceIcon;
 
-    [SerializeField, HideInInspector] private float iconBreathScale = 1.06f;
-    [SerializeField, HideInInspector] private float iconBreathDuration = 1.8f;
-    [SerializeField, HideInInspector] private float diceSwitchDuration = 0.22f;
+    [SerializeField] private float iconBreathScale = 1.04f;
+    [SerializeField] private float iconBreathDuration = 1.8f;
+    [SerializeField] private float diceSwitchDuration = 0.22f;
 
-    private readonly List<PlayerDice> _availableDice = new List<PlayerDice>();
+    private readonly PlayerDice[] _slotDice = new PlayerDice[DiceSlotCount];
     private Func<bool> _canSwitch;
     private Action<PlayerDice> _onSelectedDiceChanged;
     private PlayerDice _selectedDice;
-    private int _selectedDiceIndex;
+    private int _selectedDiceIndex = -1;
+    private bool _navigationInteractable = true;
 
     public PlayerDice SelectedDice => _selectedDice;
+    public int SelectedDiceIndex => _selectedDiceIndex;
     public Image SpellIconImage => spellIconImage;
-    public Image CurrentDiceIcon => currentDiceIcon;
-    public int AvailableDiceCount => _availableDice.Count;
+    public Image CurrentDiceIcon => spellIconImage;
+    public int AvailableDiceCount { get; private set; }
 
     public void Initialize(Func<bool> canSwitch, Action<PlayerDice> onSelectedDiceChanged)
     {
         _canSwitch = canSwitch;
         _onSelectedDiceChanged = onSelectedDiceChanged;
-        BindButtons();
+        for (int i = 0; i < slots.Length && i < DiceSlotCount; i++)
+        {
+            int index = i;
+            if (slots[i] != null)
+                slots[i].Initialize(() => OnSlotClicked(index));
+        }
     }
 
     public void RefreshDiceList()
     {
-        _availableDice.Clear();
-
-        List<PlayerDice> allDice = MagicCircleManager.Instance != null
-            ? MagicCircleManager.Instance.allOwnedDice
-            : null;
-
-        if (allDice != null)
+        MagicCircleManager manager = MagicCircleManager.Instance;
+        AvailableDiceCount = 0;
+        for (int i = 0; i < DiceSlotCount; i++)
         {
-            foreach (PlayerDice dice in allDice)
-            {
-                if (dice == null || GetForgedCount(dice) >= 3) continue;
-                _availableDice.Add(dice);
-            }
+            MagicCircleSlot slot = manager != null && manager.magicSlots != null && i < manager.magicSlots.Count
+                ? manager.magicSlots[i]
+                : null;
+            _slotDice[i] = slot != null && slot.isUnlocked ? slot.currentDice : null;
+            if (_slotDice[i] != null) AvailableDiceCount++;
         }
 
+        // 槽位内容变化时不自动选中另一颗骰子。
+        if (_selectedDiceIndex >= 0 && _slotDice[_selectedDiceIndex] != _selectedDice)
+        {
+            SelectByIndex(-1);
+            return;
+        }
+
+        RefreshSlots();
+        UpdatePreview();
     }
 
+    /// <summary>由流程控制器指定固定槽位；-1 清空选择。</summary>
     public void SelectByIndex(int index)
     {
-        if (_availableDice.Count == 0)
-        {
-            _selectedDice = null;
-            _selectedDiceIndex = 0;
-        }
-        else
-        {
-            _selectedDiceIndex = Mathf.Clamp(index, 0, _availableDice.Count - 1);
-            _selectedDice = _availableDice[_selectedDiceIndex];
-        }
-
+        _selectedDiceIndex = index >= 0 && index < DiceSlotCount && _slotDice[index] != null ? index : -1;
+        _selectedDice = _selectedDiceIndex >= 0 ? _slotDice[_selectedDiceIndex] : null;
+        TooltipSystem.Instance?.Hide();
+        RefreshSlots();
         UpdatePreview();
-        PlaySwitchAnimation();
+        if (_selectedDice != null)
+            ForgeUIEffects.PlayIconSwitch(spellIconImage, diceSwitchDuration, StartBreath);
+        else
+            StopBreath();
         _onSelectedDiceChanged?.Invoke(_selectedDice);
+    }
+
+    /// <summary>进入冥想时选中按槽位顺序排列的第一颗实际拥有的骰子。</summary>
+    public void SelectFirstAvailableDice()
+    {
+        SelectByIndex(Array.FindIndex(_slotDice, dice => dice != null));
     }
 
     public void SelectDice(PlayerDice dice)
     {
-        int index = _availableDice.IndexOf(dice);
-        if (index >= 0)
-            SelectByIndex(index);
-        else
-            SelectByIndex(Mathf.Min(_selectedDiceIndex, Mathf.Max(0, _availableDice.Count - 1)));
+        SelectByIndex(dice != null ? Array.IndexOf(_slotDice, dice) : -1);
     }
 
     public void StartBreath()
     {
-        ForgeUIEffects.StartBreath(spellIconImage, iconBreathScale, iconBreathDuration);
+        if (_selectedDice != null)
+            ForgeUIEffects.StartBreath(spellIconImage, iconBreathScale, iconBreathDuration);
     }
 
     public void StopBreath()
     {
         ForgeUIEffects.StopIconTween(spellIconImage);
-        ForgeUIEffects.StopIconTween(currentDiceIcon);
     }
 
     public void SetNavigationInteractable(bool interactable)
     {
-        bool canNavigate = interactable && _availableDice.Count > 1;
-        if (previousDiceButton != null) previousDiceButton.interactable = canNavigate;
-        if (nextDiceButton != null) nextDiceButton.interactable = canNavigate;
+        _navigationInteractable = interactable;
+        RefreshSlots();
     }
 
-    private void BindButtons()
+    private void OnDisable()
     {
-        if (previousDiceButton != null)
+        StopBreath();
+    }
+
+    private void OnSlotClicked(int index)
+    {
+        if (!_navigationInteractable || _slotDice[index] == null || index == _selectedDiceIndex) return;
+        if (_canSwitch != null && !_canSwitch())
         {
-            previousDiceButton.onClick.RemoveListener(OnPreviousDiceClicked);
-            previousDiceButton.onClick.AddListener(OnPreviousDiceClicked);
+            TooltipSystem.Instance?.Show("请先刻印当前轮次的启迪，再切换骰子。", "暂时无法切换");
+            return;
         }
-
-        if (nextDiceButton != null)
-        {
-            nextDiceButton.onClick.RemoveListener(OnNextDiceClicked);
-            nextDiceButton.onClick.AddListener(OnNextDiceClicked);
-        }
+        SelectByIndex(index);
     }
 
-    private void OnPreviousDiceClicked()
+    private void RefreshSlots()
     {
-        if (!CanSwitch() || _availableDice.Count == 0) return;
-        SelectByIndex((_selectedDiceIndex - 1 + _availableDice.Count) % _availableDice.Count);
-    }
-
-    private void OnNextDiceClicked()
-    {
-        if (!CanSwitch() || _availableDice.Count == 0) return;
-        SelectByIndex((_selectedDiceIndex + 1) % _availableDice.Count);
+        Sprite defaultIcon = MagicCircleManager.Instance != null ? MagicCircleManager.Instance.defaultDiceIcon : null;
+        for (int i = 0; i < slots.Length && i < DiceSlotCount; i++)
+            if (slots[i] != null)
+                slots[i].Refresh(_slotDice[i], defaultIcon, i == _selectedDiceIndex, _navigationInteractable);
     }
 
     private void UpdatePreview()
     {
-        Sprite sprite = null;
-        if (_selectedDice != null)
-            sprite = _selectedDice.icon != null ? _selectedDice.icon : _selectedDice.boundAbility?.icon;
-        if (sprite == null && MagicCircleManager.Instance != null)
+        if (spellIconImage == null) return;
+        Sprite sprite = _selectedDice != null
+            ? _selectedDice.icon != null ? _selectedDice.icon : _selectedDice.boundAbility?.icon
+            : null;
+        if (_selectedDice != null && sprite == null && MagicCircleManager.Instance != null)
             sprite = MagicCircleManager.Instance.defaultDiceIcon;
 
-        SetPreviewIcon(spellIconImage, sprite);
-        SetPreviewIcon(currentDiceIcon, sprite);
-        SetupTooltipTarget(spellIconImage);
-        SetupTooltipTarget(currentDiceIcon);
-    }
-
-    private void SetPreviewIcon(Image image, Sprite sprite)
-    {
-        if (image == null) return;
-        image.sprite = sprite;
-        image.enabled = sprite != null;
-    }
-
-    private void PlaySwitchAnimation()
-    {
-        ForgeUIEffects.PlayIconSwitch(spellIconImage, diceSwitchDuration, StartBreath);
-        ForgeUIEffects.PlayIconSwitch(currentDiceIcon, diceSwitchDuration);
-    }
-
-    private void SetupTooltipTarget(Image image)
-    {
-        if (image == null) return;
-
-        ForgeDiceTooltipTarget tooltipTarget = image.GetComponent<ForgeDiceTooltipTarget>();
-        if (tooltipTarget != null)
-            tooltipTarget.Setup(_selectedDice);
-    }
-
-    private bool CanSwitch()
-    {
-        return _canSwitch == null || _canSwitch();
-    }
-
-    private static int GetForgedCount(PlayerDice dice)
-    {
-        if (dice?.forgeSlots == null) return 0;
-
-        int count = 0;
-        foreach (ForgeSlot slot in dice.forgeSlots)
-            if (slot != null && slot.isForged) count++;
-        return count;
+        spellIconImage.sprite = sprite;
+        spellIconImage.enabled = sprite != null;
+        ForgeDiceTooltipTarget tooltip = spellIconImage.GetComponent<ForgeDiceTooltipTarget>();
+        if (tooltip != null) tooltip.Setup(_selectedDice);
     }
 }

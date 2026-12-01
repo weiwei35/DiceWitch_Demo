@@ -1,0 +1,589 @@
+{
+  "source_sha256": "b75954f9a7ecc454f05d22d77da4775df685f9f469b913553d9d295491e7ee53",
+  "ink_rgba_sha256": "91d774847781a1bfdca0793d7b3425bf7ab4d4bdfac50181f5e5354e574c91c2",
+  "source_size": [
+    2562,
+    933
+  ],
+  "source_unmodified": true,
+  "retained_nonwhite_ink_pixels": 127736,
+  "removed_exact_white_rgb_pixels": 1594939,
+  "removed_ink_pixels": 0,
+  "changed_ink_rgba_pixels": 0,
+  "raw_connected_components": 149,
+  "substantial_arc_bodies": 57,
+  "assigned_disconnected_fragments": 92,
+  "atlas_size": [
+    2048,
+    4096
+  ],
+  "atlas_used_height": 3167,
+  "sparse_quad_cell_size": 16,
+  "reconstruction_uses_sparse_quads": true,
+  "sparse_quad_count": 2563,
+  "sparse_quad_vertices": 10252,
+  "atlas_pixels_with_nonzero_alpha": 127736,
+  "reconstruction_rgba_mismatched_pixels": 0,
+  "reconstruction_duplicate_ink_pixels": 0,
+  "reconstruction_missing_ink_pixels": 0,
+  "max_fragment_assignment_distance": 32.01562118716424,
+  "fragment_assignments": [
+    {
+      "component": 1,
+      "body_component": 0,
+      "pixels": 1,
+      "distance_to_body": 6.0
+    },
+    {
+      "component": 2,
+      "body_component": 0,
+      "pixels": 5,
+      "distance_to_body": 3.0
+    },
+    {
+      "component": 4,
+      "body_component": 8,
+      "pixels": 15,
+      "distance_to_body": 31.40063693621516
+    },
+    {
+      "component": 5,
+      "body_component": 8,
+      "pixels": 3,
+      "distance_to_body": 32.01562118716424
+    },
+    {
+      "component": 6,
+      "body_component": 8,
+      "pixels": 1,
+      "distance_to_body": 32.0
+    },
+    {
+      "component": 12,
+      "body_component": 9,
+      "pixels": 1,
+      "distance_to_body": 17.08800749063506
+    },
+    {
+      "component": 13,
+      "body_component": 9,
+      "pixels": 2,
+      "distance_to_body": 17.08800749063506
+    },
+    {
+      "component": 14,
+      "body_component": 9,
+      "pixels": 4,
+      "distance_to_body": 17.08800749063506
+    },
+    {
+      "component": 15,
+      "body_component": 9,
+      "pixels": 1,
+      "distance_to_body": 17.08800749063506
+    },
+    {
+      "component": 16,
+      "body_component": 17,
+      "pixels": 3,
+      "distance_to_body": 2.8284271247461903
+    },
+    {
+      "component": 19,
+      "body_component": 18,
+      "pixels": 1,
+      "distance_to_body": 2.0
+    },
+    {
+      "component": 20,
+      "body_component": 8,
+      "pixels": 1,
+      "distance_to_body": 4.47213595499958
+    },
+    {
+      "component": 25,
+      "body_component": 23,
+      "pixels": 2,
+      "distance_to_body": 13.416407864998739
+    },
+    {
+      "component": 28,
+      "body_component": 29,
+      "pixels": 1,
+      "distance_to_body": 2.23606797749979
+    },
+    {
+      "component": 30,
+      "body_component": 9,
+      "pixels": 8,
+      "distance_to_body": 11.6619037896906
+    },
+    {
+      "component": 31,
+      "body_component": 33,
+      "pixels": 5,
+      "distance_to_body": 12.36931687685298
+    },
+    {
+      "component": 32,
+      "body_component": 33,
+      "pixels": 1,
+      "distance_to_body": 3.1622776601683795
+    },
+    {
+      "component": 36,
+      "body_component": 26,
+      "pixels": 1,
+      "distance_to_body": 4.47213595499958
+    },
+    {
+      "component": 39,
+      "body_component": 10,
+      "pixels": 1,
+      "distance_to_body": 27.202941017470888
+    },
+    {
+      "component": 40,
+      "body_component": 10,
+      "pixels": 3,
+      "distance_to_body": 27.58622844826744
+    },
+    {
+      "component": 41,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 24.758836806279895
+    },
+    {
+      "component": 42,
+      "body_component": 49,
+      "pixels": 17,
+      "distance_to_body": 17.69180601295413
+    },
+    {
+      "component": 44,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 9.219544457292887
+    },
+    {
+      "component": 45,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 7.0710678118654755
+    },
+    {
+      "component": 46,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 4.242640687119286
+    },
+    {
+      "component": 47,
+      "body_component": 54,
+      "pixels": 1,
+      "distance_to_body": 13.92838827718412
+    },
+    {
+      "component": 48,
+      "body_component": 54,
+      "pixels": 2,
+      "distance_to_body": 13.0
+    },
+    {
+      "component": 50,
+      "body_component": 54,
+      "pixels": 1,
+      "distance_to_body": 15.03329637837291
+    },
+    {
+      "component": 51,
+      "body_component": 54,
+      "pixels": 12,
+      "distance_to_body": 16.0
+    },
+    {
+      "component": 52,
+      "body_component": 54,
+      "pixels": 2,
+      "distance_to_body": 14.560219778561038
+    },
+    {
+      "component": 53,
+      "body_component": 29,
+      "pixels": 1,
+      "distance_to_body": 7.0710678118654755
+    },
+    {
+      "component": 55,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 5.0
+    },
+    {
+      "component": 56,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 4.47213595499958
+    },
+    {
+      "component": 57,
+      "body_component": 60,
+      "pixels": 4,
+      "distance_to_body": 5.0
+    },
+    {
+      "component": 58,
+      "body_component": 60,
+      "pixels": 3,
+      "distance_to_body": 4.123105625617661
+    },
+    {
+      "component": 59,
+      "body_component": 60,
+      "pixels": 2,
+      "distance_to_body": 4.123105625617661
+    },
+    {
+      "component": 61,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 4.0
+    },
+    {
+      "component": 62,
+      "body_component": 60,
+      "pixels": 2,
+      "distance_to_body": 4.123105625617661
+    },
+    {
+      "component": 63,
+      "body_component": 60,
+      "pixels": 10,
+      "distance_to_body": 4.0
+    },
+    {
+      "component": 64,
+      "body_component": 60,
+      "pixels": 4,
+      "distance_to_body": 4.47213595499958
+    },
+    {
+      "component": 65,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 7.211102550927979
+    },
+    {
+      "component": 66,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 4.47213595499958
+    },
+    {
+      "component": 67,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 5.0
+    },
+    {
+      "component": 68,
+      "body_component": 60,
+      "pixels": 56,
+      "distance_to_body": 5.0
+    },
+    {
+      "component": 69,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 5.8309518948453
+    },
+    {
+      "component": 71,
+      "body_component": 49,
+      "pixels": 37,
+      "distance_to_body": 7.211102550927979
+    },
+    {
+      "component": 74,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 5.8309518948453
+    },
+    {
+      "component": 75,
+      "body_component": 60,
+      "pixels": 3,
+      "distance_to_body": 6.324555320336759
+    },
+    {
+      "component": 77,
+      "body_component": 78,
+      "pixels": 2,
+      "distance_to_body": 4.123105625617661
+    },
+    {
+      "component": 79,
+      "body_component": 29,
+      "pixels": 2,
+      "distance_to_body": 7.0710678118654755
+    },
+    {
+      "component": 80,
+      "body_component": 82,
+      "pixels": 1,
+      "distance_to_body": 5.656854249492381
+    },
+    {
+      "component": 81,
+      "body_component": 82,
+      "pixels": 2,
+      "distance_to_body": 2.8284271247461903
+    },
+    {
+      "component": 83,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 6.4031242374328485
+    },
+    {
+      "component": 84,
+      "body_component": 49,
+      "pixels": 2,
+      "distance_to_body": 5.8309518948453
+    },
+    {
+      "component": 85,
+      "body_component": 49,
+      "pixels": 3,
+      "distance_to_body": 6.4031242374328485
+    },
+    {
+      "component": 86,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 7.0710678118654755
+    },
+    {
+      "component": 87,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 7.0710678118654755
+    },
+    {
+      "component": 90,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 7.0710678118654755
+    },
+    {
+      "component": 91,
+      "body_component": 49,
+      "pixels": 2,
+      "distance_to_body": 7.211102550927979
+    },
+    {
+      "component": 92,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 6.4031242374328485
+    },
+    {
+      "component": 93,
+      "body_component": 49,
+      "pixels": 13,
+      "distance_to_body": 7.211102550927979
+    },
+    {
+      "component": 96,
+      "body_component": 95,
+      "pixels": 1,
+      "distance_to_body": 2.23606797749979
+    },
+    {
+      "component": 98,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 15.811388300841898
+    },
+    {
+      "component": 99,
+      "body_component": 49,
+      "pixels": 2,
+      "distance_to_body": 7.615773105863909
+    },
+    {
+      "component": 100,
+      "body_component": 49,
+      "pixels": 8,
+      "distance_to_body": 6.4031242374328485
+    },
+    {
+      "component": 105,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 6.708203932499369
+    },
+    {
+      "component": 107,
+      "body_component": 60,
+      "pixels": 5,
+      "distance_to_body": 7.615773105863909
+    },
+    {
+      "component": 109,
+      "body_component": 60,
+      "pixels": 2,
+      "distance_to_body": 7.615773105863909
+    },
+    {
+      "component": 110,
+      "body_component": 118,
+      "pixels": 1,
+      "distance_to_body": 17.029386365926403
+    },
+    {
+      "component": 111,
+      "body_component": 60,
+      "pixels": 2,
+      "distance_to_body": 13.416407864998739
+    },
+    {
+      "component": 114,
+      "body_component": 60,
+      "pixels": 6,
+      "distance_to_body": 13.038404810405298
+    },
+    {
+      "component": 115,
+      "body_component": 118,
+      "pixels": 2,
+      "distance_to_body": 5.8309518948453
+    },
+    {
+      "component": 116,
+      "body_component": 118,
+      "pixels": 2,
+      "distance_to_body": 3.1622776601683795
+    },
+    {
+      "component": 117,
+      "body_component": 60,
+      "pixels": 16,
+      "distance_to_body": 13.416407864998739
+    },
+    {
+      "component": 119,
+      "body_component": 60,
+      "pixels": 1,
+      "distance_to_body": 12.727922061357857
+    },
+    {
+      "component": 121,
+      "body_component": 103,
+      "pixels": 8,
+      "distance_to_body": 5.385164807134505
+    },
+    {
+      "component": 122,
+      "body_component": 60,
+      "pixels": 10,
+      "distance_to_body": 12.206555615733702
+    },
+    {
+      "component": 123,
+      "body_component": 102,
+      "pixels": 5,
+      "distance_to_body": 7.615773105863909
+    },
+    {
+      "component": 124,
+      "body_component": 60,
+      "pixels": 13,
+      "distance_to_body": 11.6619037896906
+    },
+    {
+      "component": 125,
+      "body_component": 60,
+      "pixels": 23,
+      "distance_to_body": 12.806248474865697
+    },
+    {
+      "component": 129,
+      "body_component": 127,
+      "pixels": 2,
+      "distance_to_body": 3.6055512754639896
+    },
+    {
+      "component": 132,
+      "body_component": 133,
+      "pixels": 1,
+      "distance_to_body": 2.23606797749979
+    },
+    {
+      "component": 137,
+      "body_component": 94,
+      "pixels": 1,
+      "distance_to_body": 5.656854249492381
+    },
+    {
+      "component": 138,
+      "body_component": 94,
+      "pixels": 71,
+      "distance_to_body": 5.8309518948453
+    },
+    {
+      "component": 140,
+      "body_component": 49,
+      "pixels": 1,
+      "distance_to_body": 21.02379604162864
+    },
+    {
+      "component": 141,
+      "body_component": 120,
+      "pixels": 1,
+      "distance_to_body": 7.810249675906656
+    },
+    {
+      "component": 143,
+      "body_component": 120,
+      "pixels": 1,
+      "distance_to_body": 8.06225774829855
+    },
+    {
+      "component": 144,
+      "body_component": 49,
+      "pixels": 12,
+      "distance_to_body": 22.360679774997894
+    },
+    {
+      "component": 145,
+      "body_component": 120,
+      "pixels": 3,
+      "distance_to_body": 7.810249675906656
+    },
+    {
+      "component": 146,
+      "body_component": 49,
+      "pixels": 12,
+      "distance_to_body": 19.235384061671343
+    },
+    {
+      "component": 147,
+      "body_component": 120,
+      "pixels": 11,
+      "distance_to_body": 7.615773105863909
+    },
+    {
+      "component": 148,
+      "body_component": 94,
+      "pixels": 2,
+      "distance_to_body": 4.242640687119286
+    }
+  ],
+  "limitations": [
+    "Some original inner arcs touch and form one connected body; their pixels remain together. No speculative line drawing/smoothing was used to separate touching ink.",
+    "Every arc reaching source y=933 is naturally cropped by the source canvas. Rendering must preserve the original placement and must not stretch such crops into a complete ellipse.",
+    "The original colours and alpha are preserved verbatim. RGB exactly white is classified as export residue regardless of alpha; all other nontransparent pixels survive."
+  ]
+}

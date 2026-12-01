@@ -1,0 +1,55 @@
+
+skeleton.png
+size: 1395,1094
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+1面具
+  rotate: true
+  xy: 479, 85
+  size: 275, 316
+  orig: 275, 316
+  offset: 0, 0
+  index: -1
+2蒲公英花上方
+  rotate: true
+  xy: 879, 214
+  size: 383, 425
+  orig: 383, 425
+  offset: 0, 0
+  index: -1
+3蒲公英下方
+  rotate: false
+  xy: 879, 599
+  size: 514, 493
+  orig: 514, 494
+  offset: 0, 0
+  index: -1
+4左边叶子
+  rotate: false
+  xy: 797, 2
+  size: 433, 210
+  orig: 433, 210
+  offset: 0, 0
+  index: -1
+5右边叶子
+  rotate: false
+  xy: 2, 73
+  size: 475, 287
+  orig: 475, 287
+  offset: 0, 0
+  index: -1
+6中间杆
+  rotate: false
+  xy: 1306, 422
+  size: 68, 175
+  orig: 68, 175
+  offset: 0, 0
+  index: -1
+蒲公英盗贼
+  rotate: false
+  xy: 2, 362
+  size: 875, 730
+  orig: 875, 732
+  offset: 0, 1
+  index: -1

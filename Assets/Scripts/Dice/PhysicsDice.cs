@@ -11,6 +11,7 @@ public class PhysicsDice : MonoBehaviour
 
     public DiceVisualManager visualManager;
     public Renderer diceRenderer;
+    [SerializeField] private Dice2DView view2D;
     private Rigidbody rb;
     public bool isRolling = false;
     public int finalValue = 0;
@@ -22,6 +23,10 @@ public class PhysicsDice : MonoBehaviour
     private int _forcedResultValue = 0;
     private bool _forcedResultApplied = false;
     private int _currentResultIndex = -1;
+    private bool _hasPreparedRollResult;
+    private bool _hasSettledPhysicalResult;
+    private int _lastSettledPhysicalValue;
+    private int _appliedForgeSettlementBonus;
     private Coroutine _inPlaceRollCoroutine;
     private bool _usesBattleHandDraw;
     
@@ -29,7 +34,12 @@ public class PhysicsDice : MonoBehaviour
     public bool HasPendingForcedResult => _forcedResultValue > 0 && !_forcedResultApplied;
     public int CurrentResultIndex => _currentResultIndex;
     public int PhysicalValue => currentResultData != null ? currentResultData.value : 0;
+    public int PhysicalValueChangeCount { get; private set; }
     public DiceSpellSO Spell => _sourceData != null ? _sourceData.spell : null;
+    public RuntimeDiceData RuntimeData => _sourceData;
+    public Dice2DView View2D => view2D;
+    public RectTransform RectTransform => transform as RectTransform;
+    private DiceFaceData[] FaceDatas => _sourceData != null ? _sourceData.faces : visualManager?.faceDatas;
     [System.NonSerialized] public MiniDiceCluster miniCluster;
     
     // 当骰子停下并算出结果时触发的事件
@@ -37,12 +47,23 @@ public class PhysicsDice : MonoBehaviour
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        if (view2D == null) view2D = GetComponent<Dice2DView>();
     }
 
-    public void Initialize(RuntimeDiceData data, PlayerDice sourceRef = null, int forcedResultValue = 0)
+    public void Initialize(
+        RuntimeDiceData data,
+        PlayerDice sourceRef = null,
+        int forcedResultValue = 0,
+        Dice2DVisualProfileSO visualProfileOverride = null)
     {
+        if (data == null)
+        {
+            Debug.LogError($"{name} 缺少 RuntimeDiceData，无法初始化。", this);
+            return;
+        }
+
         // 1. (可选) 修改骰子本体颜色，方便区分
-        if (!_usesBattleHandDraw)
+        if (!_usesBattleHandDraw && diceRenderer != null)
             diceRenderer.material.color = data.bodyColor;
 
         // 2. 将数据传给 VisualManager 去更新显示的文字和图标
@@ -58,6 +79,17 @@ public class PhysicsDice : MonoBehaviour
         _forcedResultValue = forcedResultValue;
         _forcedResultApplied = false;
         _currentResultIndex = -1;
+        _hasPreparedRollResult = false;
+        // 每个玩家回合会重新创建骰子；重用实例时也从新的计数开始。
+        _hasSettledPhysicalResult = false;
+        _lastSettledPhysicalValue = 0;
+        PhysicalValueChangeCount = 0;
+        _appliedForgeSettlementBonus = 0;
+        currentResultData = null;
+        finalValue = 0;
+
+        if (view2D == null) view2D = GetComponent<Dice2DView>();
+        view2D?.Configure(data, DiceThrower.Instance != null ? DiceThrower.Instance.defaultDice2DProfile : null, visualProfileOverride);
     }
 
     public void EnableBattleHandDraw(Material bodyMaterial, Material faceMaterial)
@@ -103,9 +135,10 @@ public class PhysicsDice : MonoBehaviour
 
     public int DetermineRollResultFaceIndex()
     {
-        if (visualManager == null || visualManager.faceDatas == null || visualManager.faceDatas.Length == 0)
+        DiceFaceData[] faces = FaceDatas;
+        if (faces == null || faces.Length == 0)
         {
-            Debug.LogError($"{name} 的 DiceVisualManager 未初始化，无法决定投掷结果。", this);
+            Debug.LogError($"{name} 的骰面数据未初始化，无法决定投掷结果。", this);
             return 0;
         }
 
@@ -121,19 +154,20 @@ public class PhysicsDice : MonoBehaviour
             return forcedIndex;
         }
 
-        return UnityEngine.Random.Range(0, visualManager.faceDatas.Length);
+        return UnityEngine.Random.Range(0, faces.Length);
     }
 
     public int GetMaxValueFaceIndex()
     {
-        if (visualManager == null || visualManager.faceDatas == null || visualManager.faceDatas.Length == 0)
+        DiceFaceData[] faces = FaceDatas;
+        if (faces == null || faces.Length == 0)
             return 0;
 
         int bestIndex = 0;
         int bestValue = int.MinValue;
-        for (int i = 0; i < visualManager.faceDatas.Length; i++)
+        for (int i = 0; i < faces.Length; i++)
         {
-            DiceFaceData data = visualManager.faceDatas[i];
+            DiceFaceData data = faces[i];
             if (data == null) continue;
 
             if (data.TotalValue > bestValue)
@@ -148,6 +182,12 @@ public class PhysicsDice : MonoBehaviour
 
     public void SnapFaceUp(int faceIndex)
     {
+        if (view2D != null)
+        {
+            view2D.ShowFace(faceIndex);
+            return;
+        }
+
         if (visualManager == null || visualManager.faceTransforms == null) return;
 
         faceIndex = Mathf.Clamp(faceIndex, 0, visualManager.faceTransforms.Length - 1);
@@ -175,21 +215,113 @@ public class PhysicsDice : MonoBehaviour
         StartInPlaceRoll(resultFaceIndex, totalDuration, settleDuration, spinSpeed, false);
     }
 
+    /// <summary>
+    /// Selects and displays a result face without running settlement hooks yet.
+    /// Used by the player-round launch presentation so the die already shows its
+    /// result throughout the flight while gameplay reactions remain deferred.
+    /// </summary>
+    public bool PrepareRollResult(int resultFaceIndex, bool showVisual = true)
+    {
+        DiceFaceData[] faces = FaceDatas;
+        if (faces == null || faces.Length == 0)
+        {
+            Debug.LogError($"{name} 的骰面数据未初始化，无法准备投掷结果。", this);
+            return false;
+        }
+
+        resultFaceIndex = Mathf.Clamp(resultFaceIndex, 0, faces.Length - 1);
+        DiceFaceData resultData = faces[resultFaceIndex];
+        if (resultData == null)
+        {
+            Debug.LogError($"{name} 的目标骰子面为空，无法准备投掷结果。", this);
+            return false;
+        }
+
+        _currentResultIndex = resultFaceIndex;
+        currentResultData = CopyResultData(resultData, resultData.bonusValue);
+        finalValue = resultData.TotalValue;
+        _appliedForgeSettlementBonus = 0;
+        _hasPreparedRollResult = true;
+
+        if (HasPendingForcedResult)
+            _forcedResultApplied = true;
+
+        if (showVisual)
+            UpdateResultVisual(resultFaceIndex, resultData);
+        return true;
+    }
+
+    /// <summary>
+    /// Commits a result prepared by PrepareRollResult. All roll/forge hooks and
+    /// the settled notification run here, after every opening die has landed.
+    /// </summary>
+    public void CompletePreparedRoll()
+    {
+        if (!_hasPreparedRollResult || _currentResultIndex < 0 || currentResultData == null)
+            return;
+
+        DiceFaceData resultData = currentResultData;
+        int resultIndex = _currentResultIndex;
+        _hasPreparedRollResult = false;
+
+        FinalizeRollResult(resultData, resultIndex);
+        TriggerRollFinished();
+        OnDiceSettled?.Invoke(finalValue);
+    }
+
     private void StartInPlaceRoll(int resultFaceIndex, float totalDuration, float settleDuration, float spinSpeed, bool applyRollHooks)
     {
-        if (visualManager == null || visualManager.faceDatas == null || visualManager.faceDatas.Length == 0)
+        DiceFaceData[] faces = FaceDatas;
+        if (faces == null || faces.Length == 0)
         {
-            Debug.LogError($"{name} 的 DiceVisualManager 未初始化，无法原地投掷。", this);
+            Debug.LogError($"{name} 的骰面数据未初始化，无法原地投掷。", this);
             return;
         }
 
-        resultFaceIndex = Mathf.Clamp(resultFaceIndex, 0, visualManager.faceDatas.Length - 1);
+        resultFaceIndex = Mathf.Clamp(resultFaceIndex, 0, faces.Length - 1);
+        _hasPreparedRollResult = false;
         if (_inPlaceRollCoroutine != null) StopCoroutine(_inPlaceRollCoroutine);
         transform.DOKill();
 
         StopMotionAndSetKinematic(true);
 
-        _inPlaceRollCoroutine = StartCoroutine(RollInPlaceRoutine(resultFaceIndex, totalDuration, settleDuration, spinSpeed, applyRollHooks));
+        _inPlaceRollCoroutine = view2D != null
+            ? StartCoroutine(RollInPlace2DRoutine(resultFaceIndex, totalDuration, applyRollHooks))
+            : StartCoroutine(RollInPlaceRoutine(resultFaceIndex, totalDuration, settleDuration, spinSpeed, applyRollHooks));
+    }
+
+    private IEnumerator RollInPlace2DRoutine(int resultFaceIndex, float totalDuration, bool applyRollHooks)
+    {
+        isRolling = true;
+        DiceFaceData resultData = FaceDatas[resultFaceIndex];
+        _currentResultIndex = resultFaceIndex;
+        if (HasPendingForcedResult)
+            _forcedResultApplied = true;
+
+        yield return view2D.PlayRoll(Mathf.Max(0.01f, totalDuration), resultFaceIndex);
+
+        if (applyRollHooks)
+            FinalizeRollResult(resultData, resultFaceIndex);
+        else
+            SetPhysicalResultByFaceIndex(resultFaceIndex);
+
+        isRolling = false;
+        _inPlaceRollCoroutine = null;
+        if (applyRollHooks)
+            TriggerRollFinished();
+        OnDiceSettled?.Invoke(finalValue);
+    }
+
+    public void BeginVisualRoll(float duration, int resultFaceIndex)
+    {
+        view2D?.BeginRoll(duration, resultFaceIndex);
+    }
+
+    public IEnumerator PlayVisualRoll(float duration, int resultFaceIndex)
+    {
+        if (view2D == null)
+            yield break;
+        yield return view2D.PlayRoll(duration, resultFaceIndex);
     }
 
     private IEnumerator RollInPlaceRoutine(int resultFaceIndex, float totalDuration, float settleDuration, float spinSpeed, bool applyRollHooks)
@@ -219,7 +351,7 @@ public class PhysicsDice : MonoBehaviour
             yield return null;
         }
 
-        DiceFaceData resultData = visualManager.GetResultData(resultFaceIndex);
+        DiceFaceData resultData = FaceDatas[resultFaceIndex];
         _currentResultIndex = resultFaceIndex;
         if (HasPendingForcedResult)
         {
@@ -250,6 +382,9 @@ public class PhysicsDice : MonoBehaviour
 
     private void FinalizeRollResult(DiceFaceData resultData, int resultIndex)
     {
+        RecordSettledPhysicalValue(resultData.value);
+        // 结算副本与物理骰面分开，重复落定不会把上次的启迪加值再加一次。
+        currentResultData = CopyResultData(resultData, resultData.bonusValue);
         finalValue = resultData.TotalValue;
 
         // ---> 触发钩子：OnRollEnd <---
@@ -258,19 +393,43 @@ public class PhysicsDice : MonoBehaviour
         {
             finalValue = ability.OnRollEnd(finalValue, this);
         }
+        ApplyForgeSettlementBonus();
+
+        currentResultData.bonusValue = finalValue - currentResultData.value;
+        UpdateResultVisual(resultIndex, currentResultData);
+    }
+
+    private void ApplyForgeSettlementBonus()
+    {
+        int valueBeforeForge = finalValue;
         foreach (var slot in GetActiveForgeSlots())
         {
             int before = finalValue;
             finalValue = slot.affix.OnRollEnd(finalValue, this);
             Debug.Log($"<color=#FF8800>【骰子结算】词条 [{slot.affix.affixName}] OnRollEnd: {before} → {finalValue} (bonus={slot.affix.bonus})</color>");
         }
+        _appliedForgeSettlementBonus = finalValue - valueBeforeForge;
+    }
 
-        int hookDelta = finalValue - resultData.TotalValue;
-        currentResultData = resultData;
-        if (hookDelta != 0)
-            currentResultData.bonusValue += hookDelta;
+    private void RecordSettledPhysicalValue(int value)
+    {
+        if (_hasSettledPhysicalResult && _lastSettledPhysicalValue != value)
+            PhysicalValueChangeCount++;
 
-        visualManager.UpdateFaceVisual(resultIndex, currentResultData);
+        _lastSettledPhysicalValue = value;
+        _hasSettledPhysicalResult = true;
+    }
+
+    private static DiceFaceData CopyResultData(DiceFaceData source, int bonusValue)
+    {
+        return new DiceFaceData
+        {
+            value = source.value,
+            bonusValue = bonusValue,
+            icon = source.icon,
+            color = source.color,
+            effectDescription = source.effectDescription
+        };
     }
 
     private void TriggerRollFinished()
@@ -283,11 +442,12 @@ public class PhysicsDice : MonoBehaviour
 
     public int FindFaceIndexForValue(int value)
     {
-        if (visualManager?.faceDatas == null) return -1;
+        DiceFaceData[] faces = FaceDatas;
+        if (faces == null) return -1;
 
-        for (int i = 0; i < visualManager.faceDatas.Length; i++)
+        for (int i = 0; i < faces.Length; i++)
         {
-            if (visualManager.faceDatas[i] != null && visualManager.faceDatas[i].value == value)
+            if (faces[i] != null && faces[i].value == value)
                 return i;
         }
 
@@ -296,6 +456,7 @@ public class PhysicsDice : MonoBehaviour
 
     private Quaternion GetOrganizedRotationWithFaceUp(int faceIndex)
     {
+        if (view2D != null) return Quaternion.identity;
         Transform[] faces = visualManager.faceTransforms;
         if (faces == null || faceIndex < 0 || faceIndex >= faces.Length || faces[faceIndex] == null)
             return transform.rotation;
@@ -352,21 +513,21 @@ public class PhysicsDice : MonoBehaviour
     {
         if (bonusAmount == 0) return;
 
-        // 修改 VisualManager 里的数据
-        if (visualManager != null && visualManager.faceDatas != null)
+        DiceFaceData[] faces = FaceDatas;
+        if (faces != null)
         {
-            for (int i = 0; i < visualManager.faceDatas.Length; i++)
+            for (int i = 0; i < faces.Length; i++)
             {
-                visualManager.faceDatas[i].bonusValue += bonusAmount;
-                // 刷新视觉显示
-                visualManager.UpdateFaceVisual(i, visualManager.faceDatas[i]);
+                if (faces[i] != null)
+                    faces[i].bonusValue += bonusAmount;
             }
         }
-        
-        // 同时更新当前缓存的结果（如果有的话）
-        if (currentResultData != null)
+
+        if (_currentResultIndex >= 0 && currentResultData != null)
         {
             currentResultData.bonusValue += bonusAmount;
+            finalValue = currentResultData.TotalValue;
+            UpdateResultVisual(_currentResultIndex, currentResultData);
         }
     }
     // 生成最终的提示文本
@@ -437,11 +598,11 @@ public class PhysicsDice : MonoBehaviour
 
     public void ForceSetValue(int faceIndex)
     {
-        // 1. 确保 VisualManager 已经初始化了数据
-        if (visualManager != null && visualManager.faceDatas != null)
+        DiceFaceData[] faces = FaceDatas;
+        if (faces != null && faces.Length > 0)
         {
-            // 2. 获取对应面的数据
-            DiceFaceData data = visualManager.GetResultData(faceIndex);
+            faceIndex = Mathf.Clamp(faceIndex, 0, faces.Length - 1);
+            DiceFaceData data = faces[faceIndex];
             
             // 3. 赋值给当前结果，并走完整 OnRollEnd 管线，确保锻造词条等加成同步生效
             _currentResultIndex = faceIndex;
@@ -462,13 +623,48 @@ public class PhysicsDice : MonoBehaviour
             return;
         }
 
-        int preservedBonus = currentResultData != null ? currentResultData.bonusValue : 0;
-        DiceFaceData data = visualManager.GetResultData(faceIndex);
-        data.bonusValue = preservedBonus;
+        SetPhysicalResultByFaceIndex(faceIndex);
+    }
+
+    public void SetPhysicalResultByFaceIndex(int faceIndex)
+    {
+        DiceFaceData[] faces = FaceDatas;
+        if (faces == null || faceIndex < 0 || faceIndex >= faces.Length || faces[faceIndex] == null)
+        {
+            Debug.LogError($"{name} 找不到物理面索引 {faceIndex}。", this);
+            return;
+        }
+
+        DiceFaceData data = faces[faceIndex];
+        int preservedBonus = currentResultData != null
+            ? currentResultData.bonusValue - _appliedForgeSettlementBonus
+            : data.bonusValue;
+        RecordSettledPhysicalValue(data.value);
         _currentResultIndex = faceIndex;
-        currentResultData = data;
-        finalValue = data.TotalValue;
-        visualManager.UpdateFaceVisual(faceIndex, data);
+        currentResultData = CopyResultData(data, preservedBonus);
+        finalValue = currentResultData.TotalValue;
+        ApplyForgeSettlementBonus();
+        currentResultData.bonusValue = finalValue - currentResultData.value;
+        UpdateResultVisual(faceIndex, currentResultData);
+    }
+
+    public DiceFaceData GetFaceData(int faceIndex)
+    {
+        DiceFaceData[] faces = FaceDatas;
+        return faces != null && faceIndex >= 0 && faceIndex < faces.Length ? faces[faceIndex] : null;
+    }
+
+    public void SetHighlighted2D(bool highlighted, Color tint)
+    {
+        view2D?.SetHighlighted(highlighted, tint);
+    }
+
+    private void UpdateResultVisual(int faceIndex, DiceFaceData data)
+    {
+        if (view2D != null)
+            view2D.ShowFace(faceIndex);
+        else
+            visualManager?.UpdateFaceVisual(faceIndex, data);
     }
 
     private void OnDestroy()

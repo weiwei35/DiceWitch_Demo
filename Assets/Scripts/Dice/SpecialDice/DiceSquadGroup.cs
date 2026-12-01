@@ -10,6 +10,7 @@ public class DiceSquadGroup : MonoBehaviour
     
     private DiceDragger _leader;
     private bool _isDragging = false;
+    [Min(1f)] public float uiClusterRadius = 42f;
 
     // --- 1. 初始化 ---
     public void Initialize(List<DiceDragger> diceList)
@@ -27,7 +28,8 @@ public class DiceSquadGroup : MonoBehaviour
         int count = memberDice.Count;
         if (count == 0) return;
 
-        float clusterRadius = 0.09f;
+        bool usesUi = memberDice[0] != null && memberDice[0].transform is RectTransform;
+        float clusterRadius = usesUi ? uiClusterRadius : 0.09f;
         Camera cam = Camera.main;
 
         for (int i = 0; i < count; i++)
@@ -39,17 +41,30 @@ public class DiceSquadGroup : MonoBehaviour
             {
                 float angle = i * Mathf.PI * 2f / count;
                 float radius = i == 0 ? 0f : clusterRadius;
-                offset = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                offset = usesUi
+                    ? new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0f)
+                    : new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
             }
-            Vector3 targetPos = centerPos + offset;
+            Vector3 targetPos = usesUi ? centerPos : centerPos + offset;
 
             dragger.SetKinematic(true);
-            dragger.transform.DOJump(targetPos, 0.04f, 1, duration).SetEase(Ease.OutQuad);
+            RectTransform diceRect = dragger.transform as RectTransform;
+            RectTransform parentRect = diceRect != null ? diceRect.parent as RectTransform : null;
+            if (diceRect != null && parentRect != null)
+            {
+                Vector2 localTarget = (Vector2)parentRect.InverseTransformPoint(targetPos) + (Vector2)offset;
+                diceRect.DOAnchorPos(localTarget, duration).SetEase(Ease.OutQuad);
+            }
+            else
+            {
+                dragger.transform.DOJump(targetPos, 0.04f, 1, duration).SetEase(Ease.OutQuad);
+            }
 
-            Vector3 euler = physicsDice != null && DiceThrower.Instance != null
+            Vector3 euler = !usesUi && physicsDice != null && DiceThrower.Instance != null
                 ? DiceThrower.Instance.GetOrganizedEuler(physicsDice, cam, physicsDice.CurrentResultIndex)
                 : dragger.transform.eulerAngles;
-            dragger.transform.DORotate(euler, duration).SetEase(Ease.OutQuad);
+            if (!usesUi)
+                dragger.transform.DORotate(euler, duration).SetEase(Ease.OutQuad);
         }
 
         DOVirtual.DelayedCall(duration, CaptureMemberTrayPoses);
@@ -104,6 +119,11 @@ public class DiceSquadGroup : MonoBehaviour
 
         if (target != null)
         {
+            if (DiceThrower.Instance == null || !DiceThrower.Instance.TryBeginPlayerDiceUse(_leader.GetComponent<PhysicsDice>()))
+            {
+                Disperse();
+                return;
+            }
             // 攻击！
             BattleManager.Instance?.NotifyPlayerDiceTargeted(target);
             StartCoroutine(SequenceAttack(target));

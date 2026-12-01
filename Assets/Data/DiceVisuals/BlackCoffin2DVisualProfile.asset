@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1528f89ff19804c5f8a530078ecefcb1, type: 3}
+  m_Name: BlackCoffin2DVisualProfile
+  m_EditorClassIdentifier: 
+  physicalFaceSprites:
+  - {fileID: 21300000, guid: 75a24f8c9d7e94c47ab2821c155c4ded, type: 3}
+  - {fileID: 21300000, guid: da801eb41d9504b9aabf86675fdc0da2, type: 3}
+  - {fileID: 21300000, guid: 360b18d0e633c4a8eb7f6cc7de6d89b5, type: 3}
+  - {fileID: 21300000, guid: 26ccb2e88172b446cbbc1d654ec48731, type: 3}
+  - {fileID: 21300000, guid: 50653bdd920084007a6d50963d94bf42, type: 3}
+  - {fileID: 21300000, guid: 7b0451f97acba4ae3883fe1962b3fbe0, type: 3}
+  rollAnimation: {fileID: 7400000, guid: 108c18cd5d73042a58cf38980e1ee85e, type: 2}
+  visualScale: 0.68

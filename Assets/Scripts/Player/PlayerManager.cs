@@ -13,9 +13,50 @@ public class PlayerManager : MonoBehaviour
     public int currentHp;
     public int currentArmor;
 
-    [Header("Level Placeholder")]
+    [Header("Level Rewards")]
+    public LevelProgressionConfigSO levelProgression;
     [Min(1)] public int currentLevel = 1;
-    [Range(0f, 1f)] public float levelProgress = 0f;
+    [SerializeField, Min(0)] private int currentExperience;
+    [SerializeField, Min(0)] private int pendingSpellSelections;
+    public int CurrentExperience => currentExperience;
+    public int ExperienceToNextLevel => levelProgression != null
+        ? levelProgression.ExperienceForLevel(currentLevel) : LevelProgressionConfigSO.DefaultExperiencePerLevel;
+    public int PendingSpellSelections => pendingSpellSelections;
+    public event Action OnLevelRewardsChanged;
+
+    // Kill rewards accumulate immediately; room completion owns opening the UI.
+    public void AddExperience(int amount)
+    {
+        if (amount <= 0) return;
+        long experience = (long)currentExperience + amount;
+        while (experience >= ExperienceToNextLevel)
+        {
+            experience -= ExperienceToNextLevel;
+            currentLevel++;
+            pendingSpellSelections++;
+        }
+        currentExperience = (int)experience;
+        UpdateUI();
+        OnLevelRewardsChanged?.Invoke();
+    }
+
+    // Direct level grants remain available to room events and development tools.
+    public void AddLevels(int count)
+    {
+        if (count <= 0) return;
+        currentLevel += count;
+        pendingSpellSelections += count;
+        UpdateUI();
+        OnLevelRewardsChanged?.Invoke();
+    }
+
+    public bool TryConsumeSpellSelection()
+    {
+        if (pendingSpellSelections <= 0) return false;
+        pendingSpellSelections--;
+        OnLevelRewardsChanged?.Invoke();
+        return true;
+    }
 
     [Header("Player Info UI")]
     [Min(1)] public int armorBarMaxValue = 20;
@@ -31,14 +72,17 @@ public class PlayerManager : MonoBehaviour
     public Image hpFillImage;
     public Image armorFillImage;
 
+    [Header("Map Player Info UI")]
+    public TMP_Text mapLevelText;
+    public TMP_Text mapHpText;
+    public TMP_Text mapMaxHpText;
+    public TMP_Text mapArmorText;
+
     void Awake()
     {
         Instance = this;
         currentHp = maxHp;
-    }
-
-    void Start()
-    {
+        // The start screen can hide the battle object before its Start runs.
         UpdateUI();
     }
 
@@ -121,7 +165,12 @@ public class PlayerManager : MonoBehaviour
         if (hpText) hpText.text = $"{currentHp}/{maxHp}";
         if (armorText) armorText.text = currentArmor.ToString();
 
-        if (levelFillImage) levelFillImage.fillAmount = Mathf.Clamp01(levelProgress);
+        if (mapLevelText) mapLevelText.text = Mathf.Max(1, currentLevel).ToString();
+        if (mapHpText) mapHpText.text = currentHp.ToString();
+        if (mapMaxHpText) mapMaxHpText.text = maxHp.ToString();
+        if (mapArmorText) mapArmorText.text = currentArmor.ToString();
+
+        if (levelFillImage) levelFillImage.fillAmount = Mathf.Clamp01((float)currentExperience / ExperienceToNextLevel);
         if (hpFillImage)
             hpFillImage.fillAmount = maxHp > 0 ? Mathf.Clamp01((float)currentHp / maxHp) : 0f;
         if (armorFillImage)

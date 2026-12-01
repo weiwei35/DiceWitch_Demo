@@ -235,12 +235,12 @@ GameObject:
   - component: {fileID: 8552252801190673396}
   - component: {fileID: 3695514695780614218}
   m_Layer: 6
-  m_Name: Body
+  m_Name: LegacyBody_Backup
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &8552252801190673396
 Transform:
   m_ObjectHideFlags: 0
@@ -283,6 +283,127 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!1 &1121361797081625742
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6488309502146730182}
+  - component: {fileID: 7837601310791091151}
+  - component: {fileID: 7352126097487065813}
+  - component: {fileID: 5372944108481081877}
+  m_Layer: 6
+  m_Name: SpineBody
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6488309502146730182
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1121361797081625742}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.337372, y: -0.70410824, z: 0}
+  m_LocalScale: {x: 0.39868224, y: 0.39868224, z: 0.39868224}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 593563180492482264}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &7837601310791091151
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1121361797081625742}
+  m_Mesh: {fileID: 0}
+--- !u!23 &7352126097487065813
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1121361797081625742}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 954a476323bc74119bd1f3b78b60ab37, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 2105040253
+  m_SortingLayer: 1
+  m_SortingOrder: 10
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &5372944108481081877
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1121361797081625742}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d247ba06193faa74d9335f5481b2b56c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  skeletonDataAsset: {fileID: 11400000, guid: e49fd3c7330e94ce3a96fdfd8a452442, type: 2}
+  initialSkinName: 
+  initialFlipX: 0
+  initialFlipY: 0
+  updateWhenInvisible: 3
+  separatorSlotNames: []
+  zSpacing: 0
+  useClipping: 1
+  immutableTriangles: 0
+  pmaVertexColors: 1
+  clearStateOnDisable: 0
+  tintBlack: 0
+  singleSubmesh: 0
+  fixDrawOrder: 0
+  addNormals: 0
+  calculateTangents: 0
+  maskInteraction: 0
+  maskMaterials:
+    materialsMaskDisabled: []
+    materialsInsideMask: []
+    materialsOutsideMask: []
+  disableRenderingOnOverride: 1
+  _animationName: idle
+  loop: 1
+  timeScale: 1
 --- !u!1 &1218744722678383311
 GameObject:
   m_ObjectHideFlags: 0
@@ -512,6 +633,7 @@ GameObject:
   - component: {fileID: 593563180492482264}
   - component: {fileID: 1077997682446175049}
   - component: {fileID: 3533126524503290208}
+  - component: {fileID: 7923856915887605939}
   m_Layer: 6
   m_Name: Monster_001
   m_TagString: Enemy
@@ -534,6 +656,7 @@ Transform:
   m_Children:
   - {fileID: 8552252801190673396}
   - {fileID: 8130134529562368904}
+  - {fileID: 6488309502146730182}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1077997682446175049
@@ -566,6 +689,7 @@ MonoBehaviour:
   statusIconPrefab: {fileID: 7129629971497389732, guid: 803eb6469bc27b847a5b8ab3591bb450, type: 3}
   soulLinkPartner: {fileID: 0}
   manaDustReward: 10
+  experienceReward: 5
 --- !u!65 &3533126524503290208
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -587,6 +711,29 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 3.0764978, y: 2.9688478, z: 0.1}
   m_Center: {x: 0.06728113, y: 0.836406, z: 0}
+--- !u!114 &7923856915887605939
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1828192061474647661}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c70d0e83e5f949988e668d3747822a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  skeletonAnimation: {fileID: 5372944108481081877}
+  visualRoot: {fileID: 6488309502146730182}
+  enemyUiCanvasGroup: {fileID: 2463579500766804512}
+  idleAnimationName: idle
+  attackAnimationName: attack
+  hurtAnimationName: hurt
+  referenceCompositeSlotName: "\u5E7C\u82D7\u5DEB\u5E08"
+  playbackSpeed: 1
+  transitionDuration: 0.08
+  deathFadeDuration: 0.45
+  deathEndScale: 0.88
 --- !u!1 &1964135879471104081
 GameObject:
   m_ObjectHideFlags: 0
@@ -1002,6 +1149,7 @@ GameObject:
   - component: {fileID: 4455230606001925493}
   - component: {fileID: 5757793741357459209}
   - component: {fileID: 5735770607343573689}
+  - component: {fileID: 2463579500766804512}
   m_Layer: 5
   m_Name: EnemyUI
   m_TagString: Untagged
@@ -1093,6 +1241,18 @@ MonoBehaviour:
   m_BlockingMask:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!225 &2463579500766804512
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3387299851840281963}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &6104589177668838444
 GameObject:
   m_ObjectHideFlags: 0

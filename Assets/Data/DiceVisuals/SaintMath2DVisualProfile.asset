@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1528f89ff19804c5f8a530078ecefcb1, type: 3}
+  m_Name: SaintMath2DVisualProfile
+  m_EditorClassIdentifier: 
+  physicalFaceSprites:
+  - {fileID: 21300000, guid: 16784371a7fb0420986f1ef000ec62cb, type: 3}
+  - {fileID: 21300000, guid: 16784371a7fb0420986f1ef000ec62cb, type: 3}
+  - {fileID: 21300000, guid: ad668bdc990fc4fe587c2ca076f6ca06, type: 3}
+  - {fileID: 21300000, guid: ad668bdc990fc4fe587c2ca076f6ca06, type: 3}
+  - {fileID: 21300000, guid: 8ca13b413ebcf4d61a21b696ab0ccc18, type: 3}
+  - {fileID: 21300000, guid: 8ca13b413ebcf4d61a21b696ab0ccc18, type: 3}
+  rollAnimation: {fileID: 7400000, guid: e4a7819d01d144780afc2511e9fbfd6d, type: 2}
+  visualScale: 0.68

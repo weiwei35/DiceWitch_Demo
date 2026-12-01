@@ -10,6 +10,8 @@ public class MouseParallaxUI : MonoBehaviour
     [Header("Layers")]
     [Tooltip("批量拖入背景层 RectTransform。列表越靠后，移动幅度越大。")]
     public List<RectTransform> backgroundLayers = new List<RectTransform>();
+    [Tooltip("可选的逐层位移倍率，顺序与背景层一致。数量相同时使用这些倍率。")]
+    public List<float> layerDepths = new List<float>();
 
     [Header("Motion")]
     [Tooltip("最前景层在鼠标移到屏幕边缘时的最大偏移。")]
@@ -20,6 +22,8 @@ public class MouseParallaxUI : MonoBehaviour
     public float followSpeed = 3.5f;
     [Tooltip("等待入场动画结束后再开始捕获基础位置。")]
     public float startDelay = 0.8f;
+    [Tooltip("不受游戏暂停或时间缩放影响。默认关闭，保持现有界面行为。")]
+    public bool useUnscaledTime = false;
 
     private readonly Dictionary<RectTransform, Vector2> _basePositions = new Dictionary<RectTransform, Vector2>();
     private float _enableTime;
@@ -27,7 +31,7 @@ public class MouseParallaxUI : MonoBehaviour
 
     private void OnEnable()
     {
-        _enableTime = Time.time;
+        _enableTime = useUnscaledTime ? Time.unscaledTime : Time.time;
         _capturedBasePosition = false;
     }
 
@@ -38,7 +42,8 @@ public class MouseParallaxUI : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (Time.time - _enableTime < Mathf.Max(0f, startDelay))
+        float now = useUnscaledTime ? Time.unscaledTime : Time.time;
+        if (now - _enableTime < Mathf.Max(0f, startDelay))
             return;
 
         if (!_capturedBasePosition)
@@ -48,7 +53,8 @@ public class MouseParallaxUI : MonoBehaviour
         }
 
         Vector2 mouseOffset = GetMouseOffsetFromCenter();
-        float follow = 1f - Mathf.Exp(-Mathf.Max(0.01f, followSpeed) * Time.deltaTime);
+        float deltaTime = useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+        float follow = 1f - Mathf.Exp(-Mathf.Max(0.01f, followSpeed) * deltaTime);
 
         for (int i = 0; i < backgroundLayers.Count; i++)
         {
@@ -85,6 +91,9 @@ public class MouseParallaxUI : MonoBehaviour
 
     private float GetLayerDepth(int index)
     {
+        if (layerDepths != null && layerDepths.Count == backgroundLayers.Count)
+            return Mathf.Clamp01(layerDepths[index]);
+
         if (backgroundLayers.Count <= 1)
             return 1f;
 

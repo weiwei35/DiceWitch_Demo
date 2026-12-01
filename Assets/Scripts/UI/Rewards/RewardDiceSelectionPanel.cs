@@ -1,138 +1,55 @@
 using System;
 using UnityEngine;
-using UnityEngine.UI;
-using TMPro;
 
+// Positions are authored directly in the prefab, in magic-slot order.
 public class RewardDiceSelectionPanel : MonoBehaviour
 {
-    public static RewardDiceSelectionPanel Instance;
+    public RewardDiceSlotButton[] slots;
 
-    [Header("Panel")]
-    public GameObject panelRoot;
-    public Transform slotsContainer;
-    public GameObject slotButtonPrefab;
+    private Action _onSelectionChanged;
+    private int _selectedIndex = -1;
+    public MagicCircleSlot SelectedSlot => _selectedIndex >= 0 && _selectedIndex < slots.Length
+        ? slots[_selectedIndex].Slot : null;
 
-    [Header("Spell Preview")]
-    public Image spellIconImage;
-    public TextMeshProUGUI titleText;
-    public TextMeshProUGUI spellNameText;
-    public TextMeshProUGUI spellDescriptionText;
-
-    private DiceAbilitySO _pendingSpell;
-    private Action<MagicCircleSlot> _onSlotSelected;
-    private MagicCircleSlot _pendingOverwriteSlot;
-
-    private void Awake()
+    public void Show(Action onSelectionChanged)
     {
-        Instance = this;
-        if (panelRoot != null)
-            panelRoot.SetActive(false);
+        Hide();
+        _onSelectionChanged = onSelectionChanged;
+        var data = MagicCircleManager.Instance.magicSlots;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int index = i;
+            slots[i].Setup(i < data.Count ? data[i] : null, () => Select(index));
+        }
+        RefreshSlots();
+        _onSelectionChanged?.Invoke();
     }
 
-    public static RewardDiceSelectionPanel GetConfigured()
+    public void RefreshSlots()
     {
-        if (Instance == null)
-        {
-            Debug.LogError("RewardDiceSelectionPanel 未配置。请在场景或奖励 UI 预制体中放置 RewardDiceSelectionPanel，并配置 panelRoot、slotsContainer、slotButtonPrefab。");
-        }
-        return Instance;
-    }
-
-    public void Show(DiceAbilitySO spell, Action<MagicCircleSlot> onSlotSelected)
-    {
-        if (!ValidateReferences()) return;
-
-        _pendingSpell = spell;
-        _onSlotSelected = onSlotSelected;
-        _pendingOverwriteSlot = null;
-
-        RefreshSpellPreview();
-        GenerateSlots();
-
-        if (panelRoot != null)
-        {
-            panelRoot.transform.SetAsLastSibling();
-            panelRoot.SetActive(true);
-        }
+        for (int i = 0; i < slots.Length; i++) slots[i].Refresh(i == _selectedIndex);
     }
 
     public void Hide()
     {
-        TooltipSystem.Instance?.Hide();
-        if (panelRoot != null)
-            panelRoot.SetActive(false);
-    }
-
-    private void GenerateSlots()
-    {
-        if (slotsContainer == null || MagicCircleManager.Instance == null) return;
-        if (slotButtonPrefab == null)
+        _selectedIndex = -1;
+        _onSelectionChanged = null;
+        foreach (var slot in slots)
         {
-            Debug.LogError("RewardDiceSelectionPanel.slotButtonPrefab 未配置，无法生成奖励骰子选择按钮。");
-            return;
-        }
-
-        foreach (Transform child in slotsContainer)
-            Destroy(child.gameObject);
-
-        foreach (MagicCircleSlot slot in MagicCircleManager.Instance.magicSlots)
-        {
-            GameObject slotObject = Instantiate(slotButtonPrefab, slotsContainer);
-
-            RewardDiceSlotButton slotButton = slotObject.GetComponent<RewardDiceSlotButton>();
-            if (slotButton == null)
-            {
-                Debug.LogError("RewardDiceSelectionPanel.slotButtonPrefab 缺少 RewardDiceSlotButton 组件。");
-                Destroy(slotObject);
-                continue;
-            }
-
-            slotButton.Setup(slot, HandleSlotSelected);
+            slot.ClearHover();
+            slot.Refresh(false);
         }
     }
 
-    private void HandleSlotSelected(MagicCircleSlot slot)
+    private void OnDisable() { Hide(); }
+
+    private void Select(int index)
     {
-        if (slot == null || !slot.isUnlocked || slot.currentDice == null) return;
-
-        if (slot.currentDice.boundAbility != null)
-        {
-            if (_pendingOverwriteSlot != slot)
-            {
-                _pendingOverwriteSlot = slot;
-                if (titleText != null)
-                    titleText.text = $"将覆盖“{slot.currentDice.boundAbility.abilityName}”\n再次点击该骰子确认；点击其他骰子取消";
-                return;
-            }
-        }
-
-        _pendingOverwriteSlot = null;
-        _onSlotSelected?.Invoke(slot);
-    }
-
-    private void RefreshSpellPreview()
-    {
-        if (titleText != null)
-            titleText.text = "选择要附加法术的骰子";
-
-        if (spellNameText != null)
-            spellNameText.text = _pendingSpell != null ? _pendingSpell.abilityName : "未知法术";
-
-        if (spellDescriptionText != null)
-            spellDescriptionText.text = _pendingSpell != null ? _pendingSpell.description : "";
-
-        if (spellIconImage != null)
-        {
-            spellIconImage.sprite = _pendingSpell != null ? _pendingSpell.icon : null;
-            spellIconImage.gameObject.SetActive(spellIconImage.sprite != null);
-        }
-    }
-
-    private bool ValidateReferences()
-    {
-        if (panelRoot != null && slotsContainer != null && slotButtonPrefab != null) return true;
-
-        Debug.LogError("RewardDiceSelectionPanel 引用未配置完整。必须配置 panelRoot、slotsContainer、slotButtonPrefab。");
-        return false;
+        if (!slots[index].button.IsInteractable()) return;
+        var slot = slots[index].Slot;
+        if (slot == null || !slot.isUnlocked || slot.currentDice == null || index == _selectedIndex) return;
+        _selectedIndex = index;
+        RefreshSlots();
+        _onSelectionChanged?.Invoke();
     }
 }

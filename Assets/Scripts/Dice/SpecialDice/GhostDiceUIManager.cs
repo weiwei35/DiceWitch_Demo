@@ -85,25 +85,11 @@ public class GhostDiceUIManager : MonoBehaviour
     {
         if (diceThrower == null) return;
 
-        // 1. 位置
-        Vector3 spawnPos = diceThrower.layoutCenter != null ? diceThrower.layoutCenter.position : diceThrower.spawnPoint.position;
-
-        // 2. 实例化
-        GameObject diceObj = Instantiate(diceThrower.dicePrefab, spawnPos, Random.rotation);
-        
-        PhysicsDice pDice = diceObj.GetComponent<PhysicsDice>();
+        PhysicsDice pDice = diceThrower.SpawnSingleDice(req.data, null);
         if (pDice != null)
         {
-            // A. 初始化基础数据
-            pDice.Initialize(req.data, null); // 来源设为null，因为它是由Ability生成的
-            pDice.SnapFaceUp(pDice.GetMaxValueFaceIndex());
-            
-            // B. 注入继承来的临时点数
+            // 投掷结算前注入继承的临时点数。
             pDice.ApplyTemporaryBonus(req.bonusValue);
-
-            // C. 注册并投掷
-            diceThrower.RegisterDice(pDice);
-            diceThrower.RollDiceInPlace(pDice);
         }
     }
     public void ClearAllGhosts()

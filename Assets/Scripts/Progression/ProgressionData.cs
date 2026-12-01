@@ -48,6 +48,7 @@ public class MagicCircleSlot
             runtimeDice.bodyColor = currentDice.boundAbility.diceColor;
 
             runtimeDice.spell = currentDice.boundAbility as DiceSpellSO;
+            runtimeDice.visualProfile = runtimeDice.spell != null ? runtimeDice.spell.visualProfile : null;
             if (runtimeDice.spell == null)
                 runtimeDice.abilities.Add(currentDice.boundAbility);
         }
@@ -55,7 +56,10 @@ public class MagicCircleSlot
         {
             runtimeDice.diceName = "普通骰子";
             if (MagicCircleManager.Instance != null)
+            {
                 runtimeDice.bodyColor = MagicCircleManager.Instance.defaultDiceColor;
+                runtimeDice.visualProfile = MagicCircleManager.Instance.defaultDiceVisualProfile;
+            }
         }
 
         for (int i = 0; i < 6; i++)

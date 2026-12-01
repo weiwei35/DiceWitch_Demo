@@ -47,6 +47,8 @@ public class EnemyTarget : BattleTarget
     
     [Header("Rewards")]
     public int manaDustReward = 10;
+    [Min(0), Tooltip("击杀经验；每个敌人可独立配置，后续由怪物配置表写入。")]
+    public int experienceReward = 5;
     private Vector3 originalPosition;
     private Vector3 originalScale;
     
@@ -60,9 +62,15 @@ public class EnemyTarget : BattleTarget
     private Dictionary<StatusEffectSO, GameObject> statusUIMap = new Dictionary<StatusEffectSO, GameObject>();
 
     private Animator anim;
+    private EnemySpineAnimationDriver spineAnimationDriver;
+    private bool _deathSequenceStarted;
+    private bool _deathFinalized;
+
     void Start()
     {
-        anim = transform.GetChild(0).GetComponent<Animator>();
+        spineAnimationDriver = GetComponent<EnemySpineAnimationDriver>();
+        if (spineAnimationDriver == null || !spineAnimationDriver.IsConfigured)
+            anim = GetComponentInChildren<Animator>();
         
         team = GameEnums.TargetTeam.Enemy;
         originalScale = transform.localScale;
@@ -120,8 +128,22 @@ public class EnemyTarget : BattleTarget
         
         // 攻击前摇 (震动/冲刺)
         // transform.DOShakePosition(0.5f, 0.5f);
-        anim.SetTrigger("attack");
-        yield return new WaitForSeconds(0.5f);
+        if (spineAnimationDriver != null && spineAnimationDriver.IsConfigured)
+        {
+            yield return StartCoroutine(spineAnimationDriver.PlayAttackAndWait());
+        }
+        else if (anim != null)
+        {
+            anim.SetTrigger("attack");
+            yield return new WaitForSeconds(0.5f);
+        }
+        else
+        {
+            Debug.LogWarning($"{name} 没有可用的攻击动画，直接继续攻击结算。", this);
+        }
+
+        if (_deathSequenceStarted || currentHp <= 0)
+            yield break;
         
         // 造成伤害
         PlayerManager.Instance.TakeDamage(damageDeal);
@@ -182,21 +204,11 @@ public class EnemyTarget : BattleTarget
 
     IEnumerator Die()
     {
-        if (RunTracker.Instance != null) RunTracker.Instance.AddKill(tier);
-        if (BattleManager.Instance != null) BattleManager.Instance.OnPlayerUseDice -= HandlePlayerDiceUsed;
-        
-        if (soulLinkPartner != null)
-        {
-            soulLinkPartner.soulLinkPartner = null; 
-            soulLinkPartner = null;
-        }
-
         DOTween.Kill(transform);
-        BattleManager.Instance.RemoveEnemy(this);
-        
-        anim.SetTrigger("die");
+        if (anim != null)
+            anim.SetTrigger("die");
         yield return new WaitForSeconds(1f);
-        Destroy(gameObject);
+        FinalizeDeath();
     }
 
     // =========================================================
@@ -370,8 +382,11 @@ public class EnemyTarget : BattleTarget
     // =========================================================
     public override void ExecuteDamage(int actualDamage)
     {
+        if (_deathSequenceStarted || currentHp <= 0 || actualDamage <= 0)
+            return;
+
         // 1. 扣减血量并记录本回合受到的伤害
-        currentHp -= actualDamage;
+        currentHp = Mathf.Max(0, currentHp - actualDamage);
         damageTakenThisRound += actualDamage;
         
         Debug.Log($"<color=red>{gameObject.name} 受到 {actualDamage} 点最终伤害！剩余 HP: {currentHp}</color>");
@@ -392,14 +407,77 @@ public class EnemyTarget : BattleTarget
         UpdateUI();
         transform.DOKill(true); 
         
-        anim.SetTrigger("hit");
-        // transform.position = originalPosition;
-        // transform.DOShakePosition(0.5f, 0.5f);
-
         // 5. 死亡判定
         if (currentHp <= 0)
         {
+            BeginDeathSequence();
+        }
+        else if (spineAnimationDriver != null && spineAnimationDriver.IsConfigured)
+        {
+            // 新伤害会打断并从头播放 hurt；最后一次未被打断的 hurt 会自然播完。
+            spineAnimationDriver.PlayHurt();
+        }
+        else if (anim != null)
+        {
+            anim.SetTrigger("hit");
+        }
+    }
+
+    private void BeginDeathSequence()
+    {
+        if (_deathSequenceStarted)
+            return;
+
+        _deathSequenceStarted = true;
+        DisableTargetingColliders();
+
+        if (spineAnimationDriver != null && spineAnimationDriver.IsConfigured)
+        {
+            spineAnimationDriver.PlayLethalHurtAndFade(FinalizeDeath);
+        }
+        else
+        {
             StartCoroutine(Die());
         }
+    }
+
+    private void DisableTargetingColliders()
+    {
+        foreach (Collider targetCollider in GetComponentsInChildren<Collider>(true))
+        {
+            if (targetCollider != null)
+                targetCollider.enabled = false;
+        }
+    }
+
+    private void FinalizeDeath()
+    {
+        if (_deathFinalized)
+            return;
+
+        _deathFinalized = true;
+
+        if (RunTracker.Instance != null)
+            RunTracker.Instance.AddKill(tier);
+
+        if (BattleManager.Instance != null)
+            BattleManager.Instance.OnPlayerUseDice -= HandlePlayerDiceUsed;
+
+        if (soulLinkPartner != null)
+        {
+            soulLinkPartner.soulLinkPartner = null;
+            soulLinkPartner = null;
+        }
+
+        if (BattleManager.Instance != null)
+            BattleManager.Instance.RemoveEnemy(this);
+
+        Destroy(gameObject);
+    }
+
+    private void OnDestroy()
+    {
+        if (BattleManager.Instance != null)
+            BattleManager.Instance.OnPlayerUseDice -= HandlePlayerDiceUsed;
     }
 }

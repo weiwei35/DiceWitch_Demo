@@ -10,6 +10,9 @@ public class GameFlowController : MonoBehaviour
     public GameObject _roomUIRoot;
     public GameObject _battleUIRoot;
 
+    [Header("Shop UI")]
+    public ShopUIManager shopUI;
+
     [Header("Start UI")]
     public GameObject _startPanelRoot;
 
@@ -29,6 +32,7 @@ public class GameFlowController : MonoBehaviour
     public static GameObject BattleUIRoot => Instance.GetBattleUIRoot();
 
     private IGameState _currentState;
+    public bool IsOnMap => _currentState is MapState;
 
     void Awake()
     {
@@ -77,6 +81,9 @@ public class GameFlowController : MonoBehaviour
 
     public void BeginGame()
     {
+        if (_currentState != null) return;
+        ShopRunState.ResetRun();
+
         if (_startPanelRoot != null)
             _startPanelRoot.SetActive(false);
 
@@ -94,7 +101,6 @@ public class GameFlowController : MonoBehaviour
         SetBattleUIVisible(false);
         _selectionModeTip?.SetActive(false);
         SpellDraftPanel.Instance?.Hide();
-        RewardDiceSelectionPanel.Instance?.Hide();
         TooltipSystem.Instance?.Hide();
     }
 
@@ -105,7 +111,7 @@ public class GameFlowController : MonoBehaviour
 
     private void HandleBattleVictory()
     {
-        StartDraftProcess(() => ChangeState(new MapState()));
+        CompleteRoom();
     }
 
     private void HandleBattleDefeat()
@@ -150,8 +156,13 @@ public class GameFlowController : MonoBehaviour
                 break;
 
             case GameEnums.RoomType.Shop:
-                Debug.Log("商店状态尚未实现，暂回大地图");
-                ChangeState(new MapState());
+                if (roomData is ShopRoomSO shopData)
+                    ChangeState(new ShopState(shopData));
+                else
+                {
+                    Debug.LogError($"商店房间 {roomData.name} 未使用 ShopRoomSO。", roomData);
+                    ChangeState(new MapState());
+                }
                 break;
 
             case GameEnums.RoomType.Rest:
@@ -167,9 +178,15 @@ public class GameFlowController : MonoBehaviour
         }
     }
 
-    public void StartDraftProcess(Action onComplete = null)
+    public void CompleteRoom(Action onComplete = null)
     {
-        ChangeState(new SpellDraftState(onComplete));
+        // Duplicate completion callbacks must not replace an in-progress choice.
+        if (_currentState is SpellDraftState) return;
+        Action continuation = onComplete ?? (() => ChangeState(new MapState()));
+        if (PlayerManager.Instance != null && PlayerManager.Instance.PendingSpellSelections > 0)
+            ChangeState(new SpellDraftState(continuation));
+        else
+            continuation();
     }
 
     public void StartForgeProcess(Action onComplete = null)

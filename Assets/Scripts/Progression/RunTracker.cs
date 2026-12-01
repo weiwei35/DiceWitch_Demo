@@ -40,6 +40,7 @@ public class RunTracker : MonoBehaviour
 
     public void ResetRun()
     {
+        ShopRunState.ResetRun();
         roomsVisited = 0;
         normalKills = eliteKills = bossKills = 0;
         isVictory = false;

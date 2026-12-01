@@ -14,7 +14,7 @@ public class EventState : IGameState
         if (EventUIManager.Instance == null)
         {
             Debug.LogError("EventUIManager 未找到！");
-            GameFlowController.Instance.ChangeState(new MapState());
+            GameFlowController.Instance.CompleteRoom();
             return;
         }
 
@@ -27,20 +27,22 @@ public class EventState : IGameState
             int randomIndex = Random.Range(0, _roomData.possibleEvents.Count);
             RandomEventSO randomEvent = _roomData.possibleEvents[randomIndex];
 
-            EventUIManager.Instance.ShowEvent(randomEvent, () =>
+            EventUIManager.Instance.ShowEvent(randomEvent, nextRoom =>
             {
-                Debug.Log("事件处理完毕，状态机请求返回大地图。");
-                GameFlowController.Instance.ChangeState(new MapState());
+                if (nextRoom != null)
+                    GameFlowController.Instance.CompleteRoom(() => GameFlowController.Instance.EnterRoom(nextRoom));
+                else
+                    GameFlowController.Instance.CompleteRoom();
             });
         }
         else
         {
             Debug.LogWarning("这个事件房间没有配置任何事件！直接无事发生返回。");
-            GameFlowController.Instance.ChangeState(new MapState());
+            GameFlowController.Instance.CompleteRoom();
         }
     }
 
-    public void Exit() { }
+    public void Exit() { EventUIManager.Instance?.Hide(); }
 
     public void OnSlotClicked(MagicCircleSlot slotData, Vector3 uiPos) { }
 }

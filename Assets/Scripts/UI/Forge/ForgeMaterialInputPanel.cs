@@ -4,52 +4,41 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 冥想界面的材料输入模块。
-/// 负责材料槽、背包列表、连续填充、替换、退还和材料槽动画。
+/// 常驻材料背包与三个输入槽。放入时暂扣库存，移除、切换、关闭时退还；启迪成功后结算。
 /// </summary>
 public class ForgeMaterialInputPanel : MonoBehaviour
 {
     private const int MaterialSlotCount = 3;
-    private const int BagPageSize = 9;
+    private const int MinimumBagCellCount = 9;
+    private const int BagColumnCount = 3;
 
-    [Header("Panel")]
+    [Header("Embedded Panels")]
     public GameObject materialSlotBar;
-    public Button materialSlotBarToggleButton;
     public GameObject bagPanel;
-    public Button bagCloseButton;
 
-    [Header("Slots")]
-    public List<Button> materialSlotButtons = new List<Button>();
+    [Header("Material Inputs")]
+    public Button[] materialSlotButtons = new Button[MaterialSlotCount];
+    public Image[] materialSlotIcons = new Image[MaterialSlotCount];
 
-    [Header("Bag")]
+    [Header("Scrollable Bag")]
     public Transform bagItemContainer;
+    public ForgeResourceButton[] bagSlots = new ForgeResourceButton[MinimumBagCellCount];
     public GameObject resourceButtonPrefab;
-    public Button bagPreviousButton;
-    public Button bagNextButton;
 
-    [SerializeField, HideInInspector] private float materialClearInterval = 0.08f;
-    [SerializeField, HideInInspector] private float materialPopDuration = 0.18f;
-    [SerializeField, HideInInspector] private float materialReplaceDuration = 0.24f;
+    [SerializeField] private float materialPopDuration = 0.18f;
 
-    private readonly List<Image> _slotImages = new List<Image>();
-    private readonly List<Sprite> _slotDefaultSprites = new List<Sprite>();
-    private readonly List<Color> _slotDefaultColors = new List<Color>();
     private readonly ForgeResourceSO[] _slotResources = new ForgeResourceSO[MaterialSlotCount];
-
+    private readonly List<BagCell> _bagCells = new List<BagCell>();
     private Func<bool> _canEdit;
     private Action _onChanged;
-    private Action<bool> _onBagVisibilityChanged;
-    private Action _onSlotBarOpened;
-    private Action<ForgeResourceSO> _onResourceSelected;
-    private int _editingSlotIndex = -1;
-    private int _bagPageIndex;
-    private bool _slotBarVisible;
-    private bool _bagVisible;
-    private Button _firstAvailableResourceButton;
-    private ForgeResourceSO _firstAvailableResource;
+    private bool _interactable = true;
+    private bool _initialized;
 
-    public bool IsSlotBarVisible => _slotBarVisible;
-    public bool IsBagVisible => _bagVisible;
+    private sealed class BagCell
+    {
+        public ForgeResourceButton view;
+        public Button button;
+    }
 
     public bool AllSlotsFilled
     {
@@ -61,30 +50,29 @@ public class ForgeMaterialInputPanel : MonoBehaviour
         }
     }
 
-    public void Initialize(
-        Func<bool> canEdit,
-        Action onChanged,
-        Action<bool> onBagVisibilityChanged = null,
-        Action onSlotBarOpened = null,
-        Action<ForgeResourceSO> onResourceSelected = null)
+    public void Initialize(Func<bool> canEdit, Action onChanged)
     {
         _canEdit = canEdit;
         _onChanged = onChanged;
-        _onBagVisibilityChanged = onBagVisibilityChanged;
-        _onSlotBarOpened = onSlotBarOpened;
-        _onResourceSelected = onResourceSelected;
-        BindButtons();
-        CacheSlots();
+        if (_initialized) return;
+        _initialized = true;
+
+        for (int i = 0; i < materialSlotButtons.Length && i < MaterialSlotCount; i++)
+        {
+            int index = i;
+            if (materialSlotButtons[i] != null)
+                materialSlotButtons[i].onClick.AddListener(() => OnClickMaterialSlot(index));
+        }
+        foreach (ForgeResourceButton view in bagSlots)
+            if (view != null) AddBagCell(view);
+        RefreshInputSlots();
     }
 
     public void ResetPanel()
     {
         RefundAllSlots();
-        ClearSlots(shouldRefund: false);
-        SetSlotBarVisible(false, immediate: true);
-        HidePopup(bagPanel, immediate: true);
-        _onBagVisibilityChanged?.Invoke(false);
-        RefreshBag();
+        if (materialSlotBar != null) materialSlotBar.SetActive(true);
+        if (bagPanel != null) bagPanel.SetActive(true);
     }
 
     public List<ForgeResourceSO> GetSelectedResources()
@@ -92,345 +80,116 @@ public class ForgeMaterialInputPanel : MonoBehaviour
         return new List<ForgeResourceSO>(_slotResources);
     }
 
-    public void SetToggleInteractable(bool interactable)
+    public void SetInteractable(bool interactable)
     {
-        if (materialSlotBarToggleButton != null)
-            materialSlotBarToggleButton.interactable = interactable;
+        _interactable = interactable;
+        for (int i = 0; i < materialSlotButtons.Length && i < MaterialSlotCount; i++)
+            if (materialSlotButtons[i] != null)
+                materialSlotButtons[i].interactable = interactable;
+        foreach (BagCell cell in _bagCells)
+            if (cell.button != null)
+                cell.button.interactable = interactable && cell.view.Resource != null;
     }
 
     public void RefreshBag()
     {
-        _firstAvailableResourceButton = null;
-        _firstAvailableResource = null;
-        if (bagItemContainer == null || resourceButtonPrefab == null || ForgeManager.Instance == null) return;
-
-        foreach (Transform child in bagItemContainer) Destroy(child.gameObject);
-
-        List<ForgeResourceSO> availableResources = GetAvailableResources();
-        int pageCount = GetBagPageCount(availableResources.Count);
-        _bagPageIndex = Mathf.Clamp(_bagPageIndex, 0, Mathf.Max(0, pageCount - 1));
-
-        int startIndex = _bagPageIndex * BagPageSize;
-        for (int slotIndex = 0; slotIndex < BagPageSize; slotIndex++)
-        {
-            int resourceIndex = startIndex + slotIndex;
-            ForgeResourceSO resource = resourceIndex < availableResources.Count ? availableResources[resourceIndex] : null;
-            CreateBagSlot(resource);
-        }
-
-        RefreshBagPagingButtons(pageCount);
-    }
-
-    private List<ForgeResourceSO> GetAvailableResources()
-    {
+        ForgeManager manager = ForgeManager.Instance;
         List<ForgeResourceSO> resources = new List<ForgeResourceSO>();
-        if (ForgeManager.Instance == null) return resources;
+        if (manager != null && manager.allResources != null)
+            foreach (ForgeResourceSO resource in manager.allResources)
+                if (resource != null && manager.GetResourceCount(resource) > 0 && !resources.Contains(resource))
+                    resources.Add(resource);
 
-        foreach (ForgeResourceSO resource in ForgeManager.Instance.allResources)
+        int cellCount = Mathf.Max(MinimumBagCellCount, Mathf.CeilToInt(resources.Count / (float)BagColumnCount) * BagColumnCount);
+        while (_bagCells.Count < cellCount && bagItemContainer != null && resourceButtonPrefab != null)
         {
-            if (resource == null) continue;
-
-            int count = ForgeManager.Instance.GetResourceCount(resource);
-            if (count <= 0) continue;
-
-            resources.Add(resource);
-        }
-
-        return resources;
-    }
-
-    private void CreateBagSlot(ForgeResourceSO resource)
-    {
-        GameObject buttonObject = Instantiate(resourceButtonPrefab, bagItemContainer);
-        ForgeResourceButton resourceButton = buttonObject.GetComponent<ForgeResourceButton>();
-        Button button = buttonObject.GetComponent<Button>();
-
-        if (resource == null || ForgeManager.Instance == null)
-        {
-            resourceButton?.SetupEmpty();
-            if (button != null) button.interactable = false;
-            return;
-        }
-
-        int count = ForgeManager.Instance.GetResourceCount(resource);
-        if (resourceButton != null)
-            resourceButton.Setup(resource, count);
-
-        if (button != null)
-        {
-            ForgeResourceSO capturedResource = resource;
-            button.interactable = true;
-            button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(() => OnBagResourceClicked(capturedResource));
-
-            if (_firstAvailableResourceButton == null)
+            GameObject instance = Instantiate(resourceButtonPrefab, bagItemContainer);
+            ForgeResourceButton view = instance.GetComponent<ForgeResourceButton>();
+            if (view == null)
             {
-                _firstAvailableResourceButton = button;
-                _firstAvailableResource = resource;
+                Destroy(instance);
+                Debug.LogError("冥想材料按钮预制体缺少 ForgeResourceButton。", this);
+                break;
             }
-        }
-    }
-
-    public bool TryGetFirstMaterialSlotGuideTarget(out Button button)
-    {
-        button = null;
-        if (!_slotBarVisible || materialSlotButtons == null) return false;
-
-        for (int i = 0; i < materialSlotButtons.Count; i++)
-        {
-            Button candidate = materialSlotButtons[i];
-            if (candidate == null || !candidate.gameObject.activeInHierarchy || !candidate.interactable)
-                continue;
-
-            button = candidate;
-            return true;
+            AddBagCell(view);
         }
 
-        return false;
-    }
-
-    public bool TryGetFirstAvailableResourceGuideTarget(
-        out Button button,
-        out ForgeResourceSO resource)
-    {
-        button = _firstAvailableResourceButton;
-        resource = _firstAvailableResource;
-        return _bagVisible
-            && button != null
-            && resource != null
-            && button.gameObject.activeInHierarchy
-            && button.interactable;
-    }
-
-    private int GetBagPageCount(int resourceCount)
-    {
-        return Mathf.Max(1, Mathf.CeilToInt(resourceCount / (float)BagPageSize));
-    }
-
-    private void RefreshBagPagingButtons(int pageCount)
-    {
-        bool hasMultiplePages = pageCount > 1;
-
-        if (bagPreviousButton != null)
+        for (int i = 0; i < _bagCells.Count; i++)
         {
-            bagPreviousButton.gameObject.SetActive(hasMultiplePages);
-            bagPreviousButton.interactable = hasMultiplePages && _bagPageIndex > 0;
-        }
-
-        if (bagNextButton != null)
-        {
-            bagNextButton.gameObject.SetActive(hasMultiplePages);
-            bagNextButton.interactable = hasMultiplePages && _bagPageIndex < pageCount - 1;
-        }
-    }
-
-    public void CloseBagPanel()
-    {
-        TooltipSystem.Instance?.Hide();
-        _editingSlotIndex = -1;
-        _bagVisible = false;
-        HidePopup(bagPanel);
-        _onBagVisibilityChanged?.Invoke(false);
-    }
-
-    public void RefundAllSlots()
-    {
-        ClearSlots(shouldRefund: true);
-    }
-
-    public void ClearAfterMeditation()
-    {
-        ClearSlots(shouldRefund: false);
-    }
-
-    public void ClearForDiceSwitch()
-    {
-        for (int i = 0; i < MaterialSlotCount; i++)
-        {
-            if (_slotResources[i] != null && ForgeManager.Instance != null)
-                ForgeManager.Instance.RefundResource(_slotResources[i]);
-
-            bool hadResource = _slotResources[i] != null;
-            _slotResources[i] = null;
-
-            if (hadResource)
-                AnimateSlotClear(i, i * materialClearInterval);
+            BagCell cell = _bagCells[i];
+            cell.view.gameObject.SetActive(i < cellCount);
+            ForgeResourceSO resource = i < resources.Count ? resources[i] : null;
+            if (resource != null)
+                cell.view.Setup(resource, manager.GetResourceCount(resource));
             else
-                RefreshSlot(i);
-        }
-
-        _editingSlotIndex = -1;
-        CloseBagPanel();
-    }
-
-    private void BindButtons()
-    {
-        if (materialSlotBarToggleButton != null)
-        {
-            materialSlotBarToggleButton.onClick.RemoveListener(OnSlotBarToggleClicked);
-            materialSlotBarToggleButton.onClick.AddListener(OnSlotBarToggleClicked);
-        }
-
-        if (bagCloseButton != null)
-        {
-            bagCloseButton.onClick.RemoveListener(CloseBagPanel);
-            bagCloseButton.onClick.AddListener(CloseBagPanel);
-        }
-
-        if (bagPreviousButton != null)
-        {
-            bagPreviousButton.onClick.RemoveListener(OnPreviousBagPageClicked);
-            bagPreviousButton.onClick.AddListener(OnPreviousBagPageClicked);
-        }
-
-        if (bagNextButton != null)
-        {
-            bagNextButton.onClick.RemoveListener(OnNextBagPageClicked);
-            bagNextButton.onClick.AddListener(OnNextBagPageClicked);
+                cell.view.SetupEmpty();
+            if (cell.button != null)
+                cell.button.interactable = _interactable && resource != null;
         }
     }
 
-    private void CacheSlots()
+    /// <summary>点击已放入的材料立即退还，再从背包选择新的材料。</summary>
+    public void OnClickMaterialSlot(int index)
     {
-        _slotImages.Clear();
-        _slotDefaultSprites.Clear();
-        _slotDefaultColors.Clear();
+        if (index < 0 || index >= MaterialSlotCount || !CanEdit() || _slotResources[index] == null) return;
+        ForgeManager manager = ForgeManager.Instance;
+        if (manager == null) return;
 
-        if (materialSlotButtons == null) return;
-
-        for (int i = 0; i < materialSlotButtons.Count && _slotImages.Count < MaterialSlotCount; i++)
-        {
-            Button button = materialSlotButtons[i];
-            if (button == null) continue;
-
-            Image image = button.targetGraphic as Image;
-            if (image == null) image = button.GetComponent<Image>();
-            if (image == null) continue;
-
-            int index = _slotImages.Count;
-            button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(() => OnMaterialSlotClicked(index));
-
-            _slotImages.Add(image);
-            _slotDefaultSprites.Add(image.sprite);
-            _slotDefaultColors.Add(image.color);
-        }
-    }
-
-    private void OnSlotBarToggleClicked()
-    {
-        if (!CanEdit()) return;
-        SetSlotBarVisible(!_slotBarVisible);
-    }
-
-    private void SetSlotBarVisible(bool visible, bool immediate = false)
-    {
-        bool wasVisible = _slotBarVisible;
-        _slotBarVisible = visible;
-
-        if (visible)
-            ShowPopup(materialSlotBar, immediate);
-        else
-            HidePopup(materialSlotBar, immediate);
-
-        if (!visible)
-        {
-            TooltipSystem.Instance?.Hide();
-            _editingSlotIndex = -1;
-            _bagVisible = false;
-            HidePopup(bagPanel, immediate);
-            _onBagVisibilityChanged?.Invoke(false);
-        }
-        else if (!wasVisible)
-        {
-            _onSlotBarOpened?.Invoke();
-        }
-    }
-
-    private void OnMaterialSlotClicked(int index)
-    {
-        if (index < 0 || index >= MaterialSlotCount) return;
-        if (!CanEdit()) return;
-
-        if (_slotResources[index] != null && _editingSlotIndex == index && bagPanel != null && bagPanel.activeSelf)
-        {
-            RefundSlot(index);
-            _editingSlotIndex = FindFirstEmptySlot();
-            if (_editingSlotIndex < 0) CloseBagPanel();
-            else RefreshBag();
-            _onChanged?.Invoke();
-            return;
-        }
-
-        OpenBagForSlot(index);
-    }
-
-    private void OpenBagForSlot(int index)
-    {
-        _editingSlotIndex = index;
-        _bagPageIndex = 0;
-        _bagVisible = true;
-        ShowPopup(bagPanel);
-        RefreshBag();
-        _onBagVisibilityChanged?.Invoke(true);
-    }
-
-    private void OnPreviousBagPageClicked()
-    {
-        if (_bagPageIndex <= 0) return;
-        _bagPageIndex--;
-        RefreshBag();
-    }
-
-    private void OnNextBagPageClicked()
-    {
-        int pageCount = GetBagPageCount(GetAvailableResources().Count);
-        if (_bagPageIndex >= pageCount - 1) return;
-        _bagPageIndex++;
-        RefreshBag();
-    }
-
-    private void OnBagResourceClicked(ForgeResourceSO resource)
-    {
-        if (_editingSlotIndex < 0 || _editingSlotIndex >= MaterialSlotCount) return;
-        if (resource == null || ForgeManager.Instance == null) return;
-        if (!CanEdit()) return;
-        if (ForgeManager.Instance.GetResourceCount(resource) <= 0) return;
-
-        ForgeResourceSO previousResource = _slotResources[_editingSlotIndex];
-        if (previousResource != null)
-            ForgeManager.Instance.RefundResource(previousResource);
-
-        if (!ForgeManager.Instance.TryConsumeResource(resource))
-        {
-            if (previousResource != null)
-                ForgeManager.Instance.TryConsumeResource(previousResource);
-            return;
-        }
-
-        _slotResources[_editingSlotIndex] = resource;
-        RefreshSlot(_editingSlotIndex);
-        PlaySlotChangedAnimation(_editingSlotIndex, previousResource != null);
-        _onResourceSelected?.Invoke(resource);
-
-        AdvanceMaterialSelection();
+        manager.RefundResource(_slotResources[index]);
+        _slotResources[index] = null;
+        TooltipSystem.Instance?.Hide();
+        RefreshInputSlot(index);
         RefreshBag();
         _onChanged?.Invoke();
     }
 
-    private void AdvanceMaterialSelection()
+    /// <summary>背包点击总是填入第一个空槽；不会隐式替换已暂存的材料。</summary>
+    public void ChooseResource(ForgeResourceSO resource)
     {
-        int nextEmpty = FindFirstEmptySlot();
-        if (nextEmpty >= 0)
-        {
-            _editingSlotIndex = nextEmpty;
-            return;
-        }
+        if (resource == null || !CanEdit() || ForgeManager.Instance == null) return;
+        int slotIndex = FindFirstEmptySlot();
+        if (slotIndex < 0) return;
+        if (!ForgeManager.Instance.TryConsumeResource(resource)) return;
 
-        _editingSlotIndex = -1;
-        _bagVisible = false;
-        HidePopup(bagPanel);
-        _onBagVisibilityChanged?.Invoke(false);
+        _slotResources[slotIndex] = resource;
+        TooltipSystem.Instance?.Hide();
+        RefreshInputSlot(slotIndex);
+        Image image = GetInputIcon(slotIndex);
+        if (image != null)
+            ForgeUIEffects.PlayMaterialSlotChanged(image, false, materialPopDuration, materialPopDuration);
+        RefreshBag();
+        _onChanged?.Invoke();
+    }
+
+    public void ClearForDiceSwitch()
+    {
+        RefundAllSlots();
+    }
+
+    public void RefundAllSlots()
+    {
+        ClearSlots(true);
+        RefreshBag();
+    }
+
+    public void ClearAfterMeditation()
+    {
+        ClearSlots(false);
+        RefreshBag();
+    }
+
+    private void OnDisable()
+    {
+        // 父面板被直接关闭时，同样释放未用于启迪的暂存材料。
+        ClearSlots(true);
+    }
+
+    private void AddBagCell(ForgeResourceButton view)
+    {
+        BagCell cell = new BagCell { view = view, button = view.GetComponent<Button>() };
+        _bagCells.Add(cell);
+        if (cell.button != null)
+            cell.button.onClick.AddListener(() => ChooseResource(cell.view.Resource));
     }
 
     private int FindFirstEmptySlot()
@@ -440,93 +199,39 @@ public class ForgeMaterialInputPanel : MonoBehaviour
         return -1;
     }
 
-    private void RefundSlot(int index)
-    {
-        if (index < 0 || index >= MaterialSlotCount) return;
-        if (_slotResources[index] != null && ForgeManager.Instance != null)
-            ForgeManager.Instance.RefundResource(_slotResources[index]);
-
-        _slotResources[index] = null;
-        AnimateSlotClear(index, 0f);
-    }
-
-    private void ClearSlots(bool shouldRefund)
+    private void ClearSlots(bool refund)
     {
         for (int i = 0; i < MaterialSlotCount; i++)
         {
-            if (shouldRefund && _slotResources[i] != null && ForgeManager.Instance != null)
+            if (refund && _slotResources[i] != null && ForgeManager.Instance != null)
                 ForgeManager.Instance.RefundResource(_slotResources[i]);
-
             _slotResources[i] = null;
-            RefreshSlot(i);
+            RefreshInputSlot(i);
         }
-
-        _editingSlotIndex = -1;
     }
 
-    private void RefreshSlot(int index)
+    private void RefreshInputSlots()
     {
-        if (index < 0 || index >= _slotImages.Count) return;
+        for (int i = 0; i < MaterialSlotCount; i++) RefreshInputSlot(i);
+    }
 
-        Image image = _slotImages[index];
+    private void RefreshInputSlot(int index)
+    {
+        Image image = GetInputIcon(index);
+        if (image == null) return;
+        ForgeUIEffects.StopIconTween(image);
         ForgeResourceSO resource = _slotResources[index];
-
-        if (resource != null && resource.icon != null)
-        {
-            image.sprite = resource.icon;
-            image.color = Color.white;
-        }
-        else
-        {
-            image.sprite = _slotDefaultSprites[index];
-            image.color = _slotDefaultColors[index];
-        }
+        image.sprite = resource != null ? resource.icon : null;
+        image.enabled = image.sprite != null;
     }
 
-    private void AnimateSlotClear(int index, float delay)
+    private Image GetInputIcon(int index)
     {
-        if (index < 0 || index >= _slotImages.Count) return;
-        ForgeUIEffects.AnimateMaterialSlotClear(_slotImages[index], delay, () => RefreshSlot(index));
-    }
-
-    private void PlaySlotChangedAnimation(int index, bool isReplace)
-    {
-        if (index < 0 || index >= _slotImages.Count) return;
-        ForgeUIEffects.PlayMaterialSlotChanged(_slotImages[index], isReplace, materialPopDuration, materialReplaceDuration);
+        return materialSlotIcons != null && index < materialSlotIcons.Length ? materialSlotIcons[index] : null;
     }
 
     private bool CanEdit()
     {
-        return _canEdit == null || _canEdit();
-    }
-
-    private static void ShowPopup(GameObject popup, bool immediate = false)
-    {
-        if (popup == null) return;
-
-        PopupAnimatorUI animator = popup.GetComponent<PopupAnimatorUI>();
-        if (animator != null)
-        {
-            if (immediate) animator.ShowImmediate();
-            else animator.Show();
-            return;
-        }
-
-        popup.SetActive(true);
-    }
-
-    private static void HidePopup(GameObject popup, bool immediate = false)
-    {
-        if (popup == null) return;
-
-        PopupAnimatorUI animator = popup.GetComponent<PopupAnimatorUI>();
-        if (animator != null)
-        {
-            if (immediate) animator.HideImmediate();
-            else animator.Hide();
-            return;
-        }
-
-        popup.SetActive(false);
+        return _interactable && (_canEdit == null || _canEdit());
     }
 }

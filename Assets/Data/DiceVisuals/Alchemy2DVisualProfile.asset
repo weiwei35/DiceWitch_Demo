@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1528f89ff19804c5f8a530078ecefcb1, type: 3}
+  m_Name: Alchemy2DVisualProfile
+  m_EditorClassIdentifier: 
+  physicalFaceSprites:
+  - {fileID: 21300000, guid: 12fb87bef7fa64b979c54e60e8629862, type: 3}
+  - {fileID: 21300000, guid: b5871d43210b541d8a1a356173b705ee, type: 3}
+  - {fileID: 21300000, guid: 6b1534c0915da4c788180eba3687a3c1, type: 3}
+  - {fileID: 21300000, guid: 47e2ceeed8316457a998ad4b4d3a6ec1, type: 3}
+  - {fileID: 21300000, guid: fc6f7c7cf8ac347ca8d2cf737e4d061e, type: 3}
+  - {fileID: 21300000, guid: 4db85328364564cbe8b4e0eabdc7e6ba, type: 3}
+  rollAnimation: {fileID: 7400000, guid: be754418cfa534a3baf7b4dc62fcae0f, type: 2}
+  visualScale: 0.68

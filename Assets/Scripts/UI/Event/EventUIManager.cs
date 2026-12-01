@@ -15,19 +15,19 @@ public class EventUIManager : MonoBehaviour
     public GameObject choiceButtonPrefab;   // 选项按钮的预制体
 
     private RandomEventSO _currentEvent;
-    private Action _onEventComplete;
+    private Action<RoomDataSO> _onEventComplete;
 
     void Awake() { Instance = this; }
 
     /// <summary>
     /// 打开事件面板并加载第一页
     /// </summary>
-    public void ShowEvent(RandomEventSO eventData, Action onComplete)
+    public void ShowEvent(RandomEventSO eventData, Action<RoomDataSO> onComplete)
     {
         if (eventData == null || eventData.pages.Count == 0)
         {
             Debug.LogWarning("事件数据为空，直接结束！");
-            onComplete?.Invoke();
+            onComplete?.Invoke(null);
             return;
         }
 
@@ -86,6 +86,7 @@ public class EventUIManager : MonoBehaviour
 
     private void OnChoiceClicked(EventChoice choice)
     {
+        if (_currentEvent == null) return;
         // 1. 结算血量变化
         if (choice.hpChange > 0) 
             PlayerManager.Instance.Heal(choice.hpChange);
@@ -101,9 +102,8 @@ public class EventUIManager : MonoBehaviour
         // 3. 检查是否直接触发战斗 (比如选项是“抢夺宝箱并触发战斗”)
         if (choice.battleToTrigger != null)
         {
-            CloseEvent(); // 先关掉事件 UI
-            // 路由到战斗房间
-            GameFlowController.Instance.EnterRoom(choice.battleToTrigger);
+            // Resolve level rewards before entering the battle selected by this event.
+            CloseEvent(choice.battleToTrigger);
             return;
         }
 
@@ -118,9 +118,17 @@ public class EventUIManager : MonoBehaviour
         }
     }
 
-    private void CloseEvent()
+    public void Hide()
     {
         eventPanelRoot.SetActive(false);
-        _onEventComplete?.Invoke(); // 通知 GameFlowController 事件结束了
+        _currentEvent = null;
+        _onEventComplete = null;
+    }
+
+    private void CloseEvent(RoomDataSO nextRoom = null)
+    {
+        var continuation = _onEventComplete;
+        Hide();
+        continuation?.Invoke(nextRoom);
     }
 }

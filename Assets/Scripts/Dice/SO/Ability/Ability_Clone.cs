@@ -5,7 +5,7 @@ using System.Collections.Generic;
 public class Ability_Clone : DiceAbilitySO
 {
     [Header("Clone Settings")]
-    public GameObject minionDicePrefab; // 1点小骰子的预制体
+    [HideInInspector] public GameObject minionDicePrefab; // 旧 3D 预制体引用，仅用于资产兼容
     public DiceDataSO minionDiceData;   // 小骰子的数据 (6面全是1)
     
     // 【更好的方案】新增一个钩子：OnRollFinished(PhysicsDice source)
@@ -29,22 +29,25 @@ public class Ability_Clone : DiceAbilitySO
         // 2. 生成 X 个小骰子
         for (int i = 0; i < count; i++)
         {
-            // 随机散落在周围
-            Vector3 spawnPos = centerPos + Random.insideUnitSphere * 0.1f;
-            spawnPos.y = centerPos.y; // 保持在桌面上
+            if (thrower == null) continue;
+            Vector2 scatter = Random.insideUnitCircle * 18f;
+            RectTransform parentRect = sourceDice.RectTransform != null
+                ? sourceDice.RectTransform.parent as RectTransform
+                : null;
+            Vector3 spawnPos = parentRect != null
+                ? parentRect.TransformPoint((Vector2)parentRect.InverseTransformPoint(centerPos) + scatter)
+                : centerPos + (Vector3)Random.insideUnitCircle * 0.1f;
 
-            GameObject minion = Instantiate(minionDicePrefab, spawnPos, Random.rotation);
-            
-            // 初始化小骰子
-            PhysicsDice pDice = minion.GetComponent<PhysicsDice>();
-            pDice.Initialize(RuntimeDiceData.FromSO(minionDiceData), parentSource);
-            // 强制设为1点（虽然Data里已经是1，但为了保险）
-            pDice.ForceSetValue(0); 
-            if (thrower != null)
+            PhysicsDice pDice = thrower.SpawnSettledDice(
+                RuntimeDiceData.FromSO(minionDiceData),
+                parentSource,
+                spawnPos,
+                thrower.elementMiniScale);
+            if (pDice != null)
             {
-                thrower.RegisterSettledDice(pDice);
+                thrower.InheritBattleLayoutSlot(sourceDice, pDice);
+                spawnedMinions.Add(pDice.GetComponent<DiceDragger>());
             }
-            spawnedMinions.Add(minion.GetComponent<DiceDragger>());
         }
 
         // 3. 编队

@@ -1,353 +1,352 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 /// <summary>
-/// 冥想界面的启迪节点显示模块。
-/// 负责启迪按钮生成、位置分配、碰撞推开、出现动画、待机漂浮和已刻印连线回调。
+/// 将骰子的启迪历史放在九个手工锚点周围。选择仅高亮，刻印后按轮次串联已选节点。
 /// </summary>
 public class ForgeInspirationPanel : MonoBehaviour
 {
-    [Header("Options")]
+    private const int OptionsPerRound = 3;
+    private const int RoundCount = 3;
+    private const float LinkRevealDuration = 0.5f;
+    private const float CommitPulseDuration = 0.32f;
+
     public Transform optionsContainer;
+    public Transform linesContainer;
+    public RectTransform spellAnchor;
+    public RectTransform[] optionAnchors = new RectTransform[OptionsPerRound * RoundCount];
     public GameObject optionButtonPrefab;
-    public RectTransform optionPlacementCenter;
-    public bool positionOptionsAroundSpellIcon = true;
-    public List<Vector2> optionOffsets = new List<Vector2>
+
+    [SerializeField] private float optionAppearDuration = 0.35f;
+
+    private readonly Dictionary<ForgeInspiration, NodeView> _nodes = new Dictionary<ForgeInspiration, NodeView>();
+    private PlayerDice _dice;
+    private ForgeInspiration _selected;
+    private int _visualVersion;
+
+    private sealed class NodeView
     {
-        new Vector2(-260f, -40f),
-        new Vector2(0f, 190f),
-        new Vector2(260f, -40f)
-    };
-    public bool showCommittedOptionLines = true;
+        public ForgeInspiration inspiration;
+        public ForgeOptionButton button;
+        public RectTransform root;
+        public ForgeNodeMotion motion;
+        public ForgeLinkGraphic link;
+        public Coroutine appearance;
+        public bool appearing;
+        public bool feedbackActive;
+        public bool selectable;
+        public float targetAlpha = 1f;
+    }
 
-    [Header("Layout")]
-    public float generatedOptionRadiusStep = 42f;
-    public float optionCollisionRadius = 96f;
-    public int optionCollisionIterations = 8;
-    public float optionCollisionPushStrength = 0.65f;
-    public float optionLayoutMaxRadius = 380f;
-
-    [SerializeField, HideInInspector] private float optionAppearDuration = 0.35f;
-    [SerializeField, HideInInspector] private float optionFloatDistance = 8f;
-    [SerializeField, HideInInspector] private float optionFloatDuration = 1.6f;
-
-    private readonly Dictionary<ForgeInspiration, Vector2> _resolvedPositions = new Dictionary<ForgeInspiration, Vector2>();
-    private readonly Dictionary<ForgeInspiration, Vector2> _previousPositions = new Dictionary<ForgeInspiration, Vector2>();
-
-    public Transform OptionsContainer => optionsContainer;
-    public RectTransform OptionPlacementCenter => optionPlacementCenter;
-
-    /// <summary>
-    /// 刷新指定骰子的所有启迪节点。
-    /// </summary>
-    /// <param name="dice">当前正在冥想的骰子。</param>
-    /// <param name="lastCreatedInspiration">本次新生成的启迪；只有它播放出现动画。</param>
-    /// <param name="isCurrentSessionInspiration">判断启迪是否属于当前可刻印会话。</param>
-    /// <param name="drawCommittedLine">绘制已刻印启迪连线的回调。</param>
-    /// <param name="centerOverride">启迪位置中心；为空时使用 optionPlacementCenter。</param>
-    public void Refresh(
-        PlayerDice dice,
-        ForgeInspiration lastCreatedInspiration,
-        Func<ForgeInspiration, bool> isCurrentSessionInspiration,
-        Action<int, ForgeAffixSO, RectTransform> drawCommittedLine,
-        RectTransform centerOverride)
+    public void Refresh(PlayerDice dice, ForgeInspiration newest, Func<ForgeInspiration, bool> canSelect)
     {
-        CaptureCurrentPositions();
-        ClearOptions();
+        if (_dice != dice) Clear();
+        _dice = dice;
+        if (dice == null || optionsContainer == null || optionButtonPrefab == null) return;
+
+        int currentRound = GetCurrentRound(dice);
+        HashSet<ForgeInspiration> visible = new HashSet<ForgeInspiration>();
+        if (dice.forgeInspirations != null)
+        {
+            foreach (ForgeInspiration inspiration in dice.forgeInspirations)
+            {
+                if (inspiration == null || inspiration.affix == null || !HasAnchor(inspiration.optionIndex)) continue;
+                visible.Add(inspiration);
+                bool dimmed = !inspiration.isCommitted && inspiration.slotIndex < currentRound;
+                bool created = !_nodes.TryGetValue(inspiration, out NodeView view);
+                if (created)
+                {
+                    view = CreateNode(inspiration, dimmed);
+                    if (view == null) continue;
+                    _nodes.Add(inspiration, view);
+                }
+
+                view.selectable = !inspiration.isCommitted
+                    && inspiration.slotIndex == currentRound
+                    && canSelect != null && canSelect(inspiration);
+                view.button.Setup(inspiration, view.selectable);
+                view.motion.SetSubdued(dimmed);
+                view.targetAlpha = dimmed ? 0.38f : 1f;
+                if (!view.appearing && !view.feedbackActive) view.button.SetDimmed(dimmed);
+                if (created && inspiration == newest)
+                    view.appearance = StartCoroutine(Appear(view, _visualVersion));
+            }
+        }
+
+        List<ForgeInspiration> removed = new List<ForgeInspiration>();
+        foreach (KeyValuePair<ForgeInspiration, NodeView> pair in _nodes)
+            if (!visible.Contains(pair.Key)) removed.Add(pair.Key);
+        foreach (ForgeInspiration inspiration in removed)
+        {
+            DestroyNode(_nodes[inspiration]);
+            _nodes.Remove(inspiration);
+        }
+
+        if (_selected != null && (!_nodes.ContainsKey(_selected)
+            || _selected.isCommitted || _selected.slotIndex != currentRound))
+            _selected = null;
+        RefreshSelection();
+    }
+
+    public void Select(ForgeInspiration inspiration)
+    {
+        if (inspiration != null && (!_nodes.TryGetValue(inspiration, out NodeView view) || !view.selectable)) return;
+        _selected = inspiration;
+        RefreshSelection();
+    }
+
+    /// <summary>业务刻印成功后调用；连线长到节点，再播放独立于按钮悬停反馈的小幅放大。</summary>
+    public IEnumerator PlayCommitFeedback(ForgeInspiration chosen)
+    {
+        if (chosen == null || !chosen.isCommitted || !_nodes.TryGetValue(chosen, out NodeView view)
+            || !isActiveAndEnabled || view.feedbackActive) yield break;
+
+        int version = _visualVersion;
+        StopAppearance(view);
+        _selected = null;
+        view.selectable = false;
+        view.feedbackActive = true;
+        view.targetAlpha = 1f;
+        view.button.Setup(chosen, false);
+        view.button.SetDimmed(false);
+        if (view.link != null)
+        {
+            view.link.SetRevealProgress(0f);
+        }
+        RefreshSelection();
 
         try
         {
-            if (optionsContainer == null || optionButtonPrefab == null || dice == null) return;
+            for (float elapsed = 0f; elapsed < LinkRevealDuration; elapsed += Time.unscaledDeltaTime)
+            {
+                if (!IsVisualActive(view, version)) yield break;
+                if (view.link != null)
+                    view.link.SetRevealProgress(Mathf.SmoothStep(0f, 1f, elapsed / LinkRevealDuration));
+                yield return null;
+            }
+            if (!IsVisualActive(view, version)) yield break;
+            if (view.link != null) view.link.SetRevealProgress(1f);
 
-            RebuildLayout(dice, centerOverride);
-            RenderNodes(dice, lastCreatedInspiration, isCurrentSessionInspiration, drawCommittedLine, centerOverride);
+            for (float elapsed = 0f; elapsed < CommitPulseDuration; elapsed += Time.unscaledDeltaTime)
+            {
+                if (!IsVisualActive(view, version)) yield break;
+                float pulse = Mathf.Sin(Mathf.PI * elapsed / CommitPulseDuration);
+                view.root.localScale = Vector3.one * (1f + 0.13f * pulse);
+                yield return null;
+            }
         }
         finally
         {
-            _previousPositions.Clear();
+            view.feedbackActive = false;
+            if (view.root != null) view.root.localScale = Vector3.one;
+            if (view.link != null) view.link.SetRevealProgress(1f);
         }
     }
 
-    /// <summary>
-    /// 清空启迪按钮对象。
-    /// </summary>
-    public void ClearOptions()
+    public void Clear()
     {
-        _resolvedPositions.Clear();
-
-        if (optionsContainer == null) return;
-        foreach (Transform child in optionsContainer)
-        {
-            ForgeUIEffects.StopOptionTweens(child);
-            Destroy(child.gameObject);
-        }
+        _visualVersion++;
+        StopAllCoroutines();
+        foreach (NodeView view in _nodes.Values) DestroyNode(view);
+        _nodes.Clear();
+        _selected = null;
+        _dice = null;
     }
 
-    /// <summary>
-    /// 根据启迪记录查找当前界面中的按钮对象。
-    /// </summary>
-    /// <param name="inspiration">要查找的启迪记录。</param>
-    /// <returns>匹配的启迪按钮对象；未找到时返回 null。</returns>
+    public int FindFreeOptionIndex(PlayerDice dice)
+    {
+        int round = GetCurrentRound(dice);
+        if (round < 0 || round >= RoundCount) return -1;
+        int count = 0;
+        if (dice.forgeInspirations != null)
+            foreach (ForgeInspiration inspiration in dice.forgeInspirations)
+                if (inspiration != null && inspiration.slotIndex == round) count++;
+        return count < OptionsPerRound ? round * OptionsPerRound + count : -1;
+    }
+
     public GameObject FindOptionObject(ForgeInspiration inspiration)
     {
-        if (inspiration == null || optionsContainer == null) return null;
+        return inspiration != null && _nodes.TryGetValue(inspiration, out NodeView view)
+            ? view.button.gameObject : null;
+    }
 
-        foreach (Transform child in optionsContainer)
+    private NodeView CreateNode(ForgeInspiration inspiration, bool dimmed)
+    {
+        GameObject motionObject = new GameObject("InspirationMotion_" + inspiration.optionIndex,
+            typeof(RectTransform), typeof(ForgeNodeMotion));
+        RectTransform root = (RectTransform)motionObject.transform;
+        root.SetParent(optionsContainer, false);
+        root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+        root.pivot = new Vector2(0.5f, 0.5f);
+        root.position = optionAnchors[inspiration.optionIndex].position;
+
+        GameObject instance = Instantiate(optionButtonPrefab, root);
+        ForgeOptionButton button = instance.GetComponent<ForgeOptionButton>();
+        RectTransform buttonRect = instance.transform as RectTransform;
+        if (button == null || buttonRect == null)
         {
-            ForgeOptionButton optionButton = child.GetComponent<ForgeOptionButton>();
-            if (optionButton != null && optionButton.Inspiration == inspiration)
-                return child.gameObject;
+            motionObject.SetActive(false);
+            Destroy(motionObject);
+            Debug.LogError("启迪节点预制体需要 ForgeOptionButton 和 RectTransform。", this);
+            return null;
         }
+        root.sizeDelta = buttonRect.sizeDelta;
+        buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0.5f, 0.5f);
+        buttonRect.pivot = new Vector2(0.5f, 0.5f);
+        buttonRect.anchoredPosition = Vector2.zero;
+        NodeView view = new NodeView
+        {
+            inspiration = inspiration,
+            button = button,
+            root = root,
+            motion = motionObject.GetComponent<ForgeNodeMotion>()
+        };
+        view.motion.Initialize(root.anchoredPosition, GetMotionSeed(_dice.uid, inspiration.optionIndex), dimmed);
+        if (linesContainer != null && spellAnchor != null)
+        {
+            GameObject lineObject = new GameObject("InspirationLink_" + inspiration.optionIndex,
+                typeof(RectTransform), typeof(CanvasRenderer), typeof(ForgeLinkGraphic));
+            RectTransform lineRect = (RectTransform)lineObject.transform;
+            lineRect.SetParent(linesContainer, false);
+            lineRect.anchorMin = Vector2.zero;
+            lineRect.anchorMax = Vector2.one;
+            lineRect.offsetMin = lineRect.offsetMax = Vector2.zero;
+            view.link = lineObject.GetComponent<ForgeLinkGraphic>();
+            view.link.SetRevealProgress(inspiration.isCommitted ? 1f : 0f);
+            // 所有节点创建完成后再绑定上一轮，避免历史列表顺序影响连线。
+            lineObject.SetActive(false);
+        }
+        return view;
+    }
 
+    private IEnumerator Appear(NodeView view, int version)
+    {
+        view.appearing = true;
+        float duration = Mathf.Max(0.01f, optionAppearDuration);
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+        {
+            if (!IsVisualActive(view, version)) yield break;
+            float t = Mathf.Clamp01(elapsed / duration);
+            view.root.localScale = Vector3.one * Mathf.Lerp(0.86f, 1f, 1f - Mathf.Pow(1f - t, 3f));
+            if (view.button.group != null)
+                view.button.group.alpha = Mathf.SmoothStep(0f, 1f, t) * view.targetAlpha;
+            yield return null;
+        }
+        ResetAppearance(view);
+    }
+
+    private void StopAppearance(NodeView view)
+    {
+        if (view.appearance != null) StopCoroutine(view.appearance);
+        ResetAppearance(view);
+    }
+
+    private static void ResetAppearance(NodeView view)
+    {
+        view.appearance = null;
+        view.appearing = false;
+        if (view.root != null) view.root.localScale = Vector3.one;
+        if (view.button != null && view.button.group != null) view.button.group.alpha = view.targetAlpha;
+    }
+
+    private void RefreshSelection()
+    {
+        foreach (KeyValuePair<ForgeInspiration, NodeView> pair in _nodes)
+        {
+            NodeView view = pair.Value;
+            bool committed = pair.Key.isCommitted;
+            view.button.SetSelected(committed || pair.Key == _selected);
+            if (view.link == null) continue;
+            RectTransform source = GetLinkSource(pair.Key);
+            view.link.SetAnchors(source, GetIconAnchor(view));
+            if (!view.feedbackActive) view.link.SetRevealProgress(committed ? 1f : 0f);
+            view.link.gameObject.SetActive(committed && source != null);
+        }
+    }
+
+    private RectTransform GetLinkSource(ForgeInspiration inspiration)
+    {
+        if (inspiration.slotIndex == 0) return spellAnchor;
+        foreach (KeyValuePair<ForgeInspiration, NodeView> pair in _nodes)
+            if (pair.Key.isCommitted && pair.Key.slotIndex == inspiration.slotIndex - 1)
+                return GetIconAnchor(pair.Value);
         return null;
     }
 
-    /// <summary>
-    /// 查找指定骰子周围第一个未被启迪占用的位置索引。
-    /// </summary>
-    /// <param name="dice">要分配启迪位置的玩家骰子。</param>
-    /// <returns>可用的启迪位置索引。</returns>
-    public int FindFreeOptionIndex(PlayerDice dice)
+    private static RectTransform GetIconAnchor(NodeView view)
     {
-        if (dice?.forgeInspirations == null || dice.forgeInspirations.Count == 0) return 0;
-
-        HashSet<int> occupied = new HashSet<int>();
-        foreach (ForgeInspiration inspiration in dice.forgeInspirations)
-        {
-            if (inspiration != null && inspiration.optionIndex >= 0)
-                occupied.Add(inspiration.optionIndex);
-        }
-
-        for (int i = 0; i <= occupied.Count + 8; i++)
-        {
-            if (!occupied.Contains(i))
-                return i;
-        }
-
-        return occupied.Count;
+        return view.button.iconImage != null
+            ? view.button.iconImage.rectTransform
+            : (RectTransform)view.button.transform;
     }
 
-    /// <summary>
-    /// 将中心法术图标的位置转换到启迪容器局部坐标。
-    /// </summary>
-    /// <param name="parentRect">启迪容器 RectTransform。</param>
-    /// <param name="centerOverride">外部指定的中心图标。</param>
-    /// <returns>中心点在启迪容器内的局部坐标。</returns>
-    public Vector2 GetOptionCenterInContainer(RectTransform parentRect, RectTransform centerOverride = null)
+    private bool IsVisualActive(NodeView view, int version)
     {
-        RectTransform centerRect = centerOverride != null ? centerOverride : optionPlacementCenter;
-        if (parentRect == null || centerRect == null) return Vector2.zero;
-
-        Canvas canvas = parentRect.GetComponentInParent<Canvas>();
-        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
-            ? canvas.worldCamera
-            : null;
-
-        Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(camera, centerRect.position);
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenPoint, camera, out Vector2 localPoint);
-        return localPoint;
+        return version == _visualVersion && isActiveAndEnabled
+            && view.root != null && view.root.gameObject.activeInHierarchy;
     }
 
-    private void RenderNodes(
-        PlayerDice dice,
-        ForgeInspiration lastCreatedInspiration,
-        Func<ForgeInspiration, bool> isCurrentSessionInspiration,
-        Action<int, ForgeAffixSO, RectTransform> drawCommittedLine,
-        RectTransform centerOverride)
+    private bool HasAnchor(int index)
     {
-        if (dice.forgeInspirations == null) return;
+        return optionAnchors != null && index >= 0 && index < optionAnchors.Length && optionAnchors[index] != null;
+    }
 
-        foreach (ForgeInspiration inspiration in dice.forgeInspirations)
+    private static int GetMotionSeed(string diceUid, int optionIndex)
+    {
+        unchecked
         {
-            if (inspiration == null || inspiration.affix == null) continue;
-
-            GameObject buttonObject = Instantiate(optionButtonPrefab, optionsContainer);
-            ForgeOptionButton optionButton = buttonObject.GetComponent<ForgeOptionButton>();
-            bool isCurrentPending = isCurrentSessionInspiration != null && isCurrentSessionInspiration(inspiration);
-            if (optionButton != null)
-            {
-                optionButton.Setup(inspiration, showAttach: isCurrentPending);
-                optionButton.SetDimmed(!inspiration.isCommitted && !isCurrentPending);
-                optionButton.SetCommitInteractable(isCurrentPending);
-            }
-
-            bool playAppearAnimation = inspiration == lastCreatedInspiration;
-            Vector2? targetPosition = _resolvedPositions.TryGetValue(inspiration, out Vector2 resolvedPosition)
-                ? resolvedPosition
-                : null;
-            Vector2? shiftStartPosition = !playAppearAnimation
-                && _previousPositions.TryGetValue(inspiration, out Vector2 previousPosition)
-                && targetPosition.HasValue
-                && (previousPosition - targetPosition.Value).sqrMagnitude > 1f
-                    ? previousPosition
-                    : null;
-
-            PositionOptionButton(buttonObject, inspiration.optionIndex, playAppearAnimation, targetPosition, shiftStartPosition, centerOverride);
-            if (showCommittedOptionLines && inspiration.isCommitted)
-                drawCommittedLine?.Invoke(inspiration.optionIndex, inspiration.affix, buttonObject.GetComponent<RectTransform>());
+            uint hash = 2166136261u;
+            if (diceUid != null)
+                foreach (char character in diceUid) hash = (hash ^ character) * 16777619u;
+            return (int)(hash ^ ((uint)optionIndex * 2654435761u));
         }
     }
 
-    private void CaptureCurrentPositions()
+    private static int GetCurrentRound(PlayerDice dice)
     {
-        _previousPositions.Clear();
-        if (optionsContainer == null) return;
+        if (dice?.forgeSlots == null || dice.forgeSlots.Count < RoundCount) return -1;
+        for (int i = 0; i < RoundCount; i++)
+            if (dice.forgeSlots[i] == null) return -1;
+        for (int i = 0; i < RoundCount; i++)
+            if (!dice.forgeSlots[i].isForged) return i;
+        return RoundCount;
+    }
 
-        foreach (Transform child in optionsContainer)
+    private void OnEnable()
+    {
+        foreach (NodeView view in _nodes.Values) view.motion.Resume();
+        RefreshSelection();
+    }
+
+    private void OnDisable()
+    {
+        _visualVersion++;
+        StopAllCoroutines();
+        foreach (NodeView view in _nodes.Values) CancelVisuals(view);
+    }
+
+    private void CancelVisuals(NodeView view)
+    {
+        StopAppearance(view);
+        view.feedbackActive = false;
+        if (view.motion != null) view.motion.Pause();
+        if (view.link != null) view.link.SetRevealProgress(view.inspiration.isCommitted ? 1f : 0f);
+    }
+
+    private void DestroyNode(NodeView view)
+    {
+        CancelVisuals(view);
+        if (view.root != null)
         {
-            ForgeOptionButton optionButton = child.GetComponent<ForgeOptionButton>();
-            RectTransform rect = child as RectTransform;
-            if (optionButton?.Inspiration == null || rect == null) continue;
-
-            _previousPositions[optionButton.Inspiration] = rect.anchoredPosition;
+            view.root.gameObject.SetActive(false);
+            Destroy(view.root.gameObject);
         }
-    }
-
-    private void RebuildLayout(PlayerDice dice, RectTransform centerOverride)
-    {
-        _resolvedPositions.Clear();
-        if (dice?.forgeInspirations == null || optionsContainer == null) return;
-
-        RectTransform parentRect = optionsContainer as RectTransform;
-        if (parentRect == null) return;
-
-        Vector2 center = GetOptionCenterInContainer(parentRect, centerOverride);
-        List<ForgeInspiration> inspirations = new List<ForgeInspiration>();
-        List<Vector2> positions = new List<Vector2>();
-
-        foreach (ForgeInspiration inspiration in dice.forgeInspirations)
+        if (view.link != null)
         {
-            if (inspiration == null || inspiration.affix == null) continue;
-
-            inspirations.Add(inspiration);
-            positions.Add(center + GetOptionOffset(inspiration.optionIndex));
+            view.link.gameObject.SetActive(false);
+            Destroy(view.link.gameObject);
         }
-
-        ResolveCollisions(positions, center);
-
-        for (int i = 0; i < inspirations.Count; i++)
-            _resolvedPositions[inspirations[i]] = positions[i];
-    }
-
-    private void ResolveCollisions(List<Vector2> positions, Vector2 center)
-    {
-        if (positions == null || positions.Count <= 1) return;
-
-        float minDistance = Mathf.Max(12f, optionCollisionRadius);
-        float maxRadius = Mathf.Max(GetBaseOptionRadius(), optionLayoutMaxRadius);
-        float pushStrength = Mathf.Clamp01(optionCollisionPushStrength);
-        int iterations = Mathf.Max(1, optionCollisionIterations);
-
-        for (int iteration = 0; iteration < iterations; iteration++)
-        {
-            for (int i = 0; i < positions.Count; i++)
-            {
-                for (int j = i + 1; j < positions.Count; j++)
-                {
-                    Vector2 delta = positions[j] - positions[i];
-                    float distance = delta.magnitude;
-                    if (distance >= minDistance) continue;
-
-                    Vector2 direction = distance > 0.01f
-                        ? delta / distance
-                        : GetFallbackCollisionDirection(i, j);
-                    Vector2 push = direction * ((minDistance - distance) * 0.5f * pushStrength);
-
-                    positions[i] = ClampToRadius(positions[i] - push, center, maxRadius);
-                    positions[j] = ClampToRadius(positions[j] + push, center, maxRadius);
-                }
-            }
-        }
-    }
-
-    private void PositionOptionButton(
-        GameObject optionObject,
-        int index,
-        bool playAppearAnimation,
-        Vector2? targetOverride,
-        Vector2? shiftStartPosition,
-        RectTransform centerOverride)
-    {
-        if (!positionOptionsAroundSpellIcon || optionObject == null || optionsContainer == null) return;
-
-        RectTransform optionRect = optionObject.GetComponent<RectTransform>();
-        RectTransform parentRect = optionsContainer as RectTransform;
-        if (optionRect == null || parentRect == null) return;
-
-        LayoutGroup layoutGroup = optionsContainer.GetComponent<LayoutGroup>();
-        if (layoutGroup != null) layoutGroup.enabled = false;
-
-        Vector2 center = GetOptionCenterInContainer(parentRect, centerOverride);
-        Vector2 targetPosition = targetOverride ?? center + GetOptionOffset(index);
-
-        optionRect.anchorMin = new Vector2(0.5f, 0.5f);
-        optionRect.anchorMax = new Vector2(0.5f, 0.5f);
-        optionRect.pivot = new Vector2(0.5f, 0.5f);
-        optionRect.anchoredPosition = targetPosition;
-
-        if (playAppearAnimation)
-            ForgeUIEffects.PlayOptionAppearAndIdle(
-                optionRect,
-                center,
-                targetPosition,
-                index,
-                optionAppearDuration,
-                optionFloatDistance,
-                optionFloatDuration);
-        else if (shiftStartPosition.HasValue)
-            ForgeUIEffects.PlayOptionShiftAndIdle(
-                optionRect,
-                shiftStartPosition.Value,
-                targetPosition,
-                index,
-                optionAppearDuration,
-                optionFloatDistance,
-                optionFloatDuration);
-        else
-            ForgeUIEffects.StartOptionIdleFloat(optionRect, targetPosition, index, optionFloatDistance, optionFloatDuration);
-    }
-
-    private Vector2 GetOptionOffset(int index)
-    {
-        if (index < 0) index = 0;
-        if (optionOffsets != null && index < optionOffsets.Count)
-            return optionOffsets[index];
-
-        int configuredCount = optionOffsets != null ? optionOffsets.Count : 0;
-        int generatedIndex = Mathf.Max(0, index - configuredCount);
-        int pointsPerRing = 8;
-        int ring = generatedIndex / pointsPerRing;
-        int slot = generatedIndex % pointsPerRing;
-        float radius = GetBaseOptionRadius() + Mathf.Max(0f, generatedOptionRadiusStep) * ring;
-        float angle = -90f + slot * (360f / pointsPerRing);
-        float radians = angle * Mathf.Deg2Rad;
-
-        return new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)) * radius;
-    }
-
-    private float GetBaseOptionRadius()
-    {
-        float radius = 230f;
-        if (optionOffsets == null) return radius;
-
-        foreach (Vector2 offset in optionOffsets)
-            radius = Mathf.Max(radius, offset.magnitude);
-
-        return radius;
-    }
-
-    private static Vector2 GetFallbackCollisionDirection(int firstIndex, int secondIndex)
-    {
-        float angle = (firstIndex * 97f + secondIndex * 53f) * Mathf.Deg2Rad;
-        return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)).normalized;
-    }
-
-    private static Vector2 ClampToRadius(Vector2 position, Vector2 center, float maxRadius)
-    {
-        Vector2 offset = position - center;
-        if (offset.magnitude <= maxRadius) return position;
-        return center + offset.normalized * maxRadius;
     }
 }
